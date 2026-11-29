@@ -48,6 +48,17 @@ android {
     }
 }
 
+// Room 2.8.5 pulls kotlinx-serialization-json 1.8.1 while the Kotlin plugin's strict
+// BOM pins core to 1.7.3; the mixed pair crashes at runtime (AbstractMethodError).
+configurations.all {
+    resolutionStrategy {
+        force("org.jetbrains.kotlinx:kotlinx-serialization-core:1.8.1")
+        force("org.jetbrains.kotlinx:kotlinx-serialization-core-jvm:1.8.1")
+        force("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1")
+        force("org.jetbrains.kotlinx:kotlinx-serialization-json-jvm:1.8.1")
+    }
+}
+
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
@@ -70,9 +81,11 @@ dependencies {
     ksp(libs.androidx.room.compiler)
 
     androidTestImplementation(libs.androidx.room.testing)
+    testImplementation(libs.junit4)
     implementation(libs.androidx.appcompat)
     implementation(libs.material)
 
+    androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))
 
