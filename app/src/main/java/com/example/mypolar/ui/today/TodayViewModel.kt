@@ -11,7 +11,9 @@ import com.example.mypolar.data.Medication
 import com.example.mypolar.data.MedicationLog
 import com.example.mypolar.data.MoodDatabase
 import com.example.mypolar.data.MoodEntry
+import com.example.mypolar.data.SubstanceLog
 import com.example.mypolar.data.WarningSign
+import com.example.mypolar.widget.CheckInWidgetProvider
 import java.time.Duration
 import java.time.LocalDate
 import java.time.ZoneId
@@ -33,6 +35,7 @@ data class TodayUiState(
     val anxiety: Int = 1,
     val irritability: Int = 1,
     val sleepHours: Float = 7.5f,
+    val sleepFromDevice: Boolean = false,
     val note: String = "",
     val hasEntry: Boolean = false,
     val justSaved: Boolean = false,
@@ -45,6 +48,7 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
     private val medDao = db.medicationDao()
     private val warnDao = db.warningSignDao()
     private val tagDao = db.tagDao()
+    private val substanceDao = db.substanceDao()
     /**
      * The day currently being edited. Refreshed at midnight and whenever the screen resumes,
      * so an app left open overnight never writes into yesterday's entry.
@@ -79,6 +83,12 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
             rows.filter { it.date == date }.map { it.tagId }.toSet()
         }
 
+    /** tagId -> amount for substance tags logged today. */
+    val substanceToday: Flow<Map<Long, Double>> =
+        combine(substanceDao.observeAll(), todayEpochDay) { logs, date ->
+            logs.filter { it.date == date }.associate { it.tagId to it.amount }
+        }
+
     init {
         // Reload the entry whenever the day changes (midnight or resume).
         viewModelScope.launch {
@@ -100,10 +110,18 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
 
     private suspend fun loadEntry(epochDay: Long) {
         val saved = moodDao.findByDate(epochDay)
-        uiState = if (saved == null) {
-            TodayUiState()
+        if (saved == null) {
+            // Prefill sleep from Health Connect when a sync covered today; otherwise keep the default.
+            val hcHours = db.healthDao().forDate(epochDay)?.sleepMinutes
+                ?.takeIf { it > 0 }
+                ?.let { it.toDouble() / 60.0 }
+            uiState = if (hcHours != null) {
+                TodayUiState(sleepHours = hcHours.toFloat(), sleepFromDevice = true)
+            } else {
+                TodayUiState()
+            }
         } else {
-            TodayUiState(
+            uiState = TodayUiState(
                 mood = saved.mood,
                 energy = saved.energy,
                 anxiety = saved.anxiety,
@@ -139,6 +157,7 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
                 )
             )
             uiState = uiState.copy(hasEntry = true, justSaved = true)
+            CheckInWidgetProvider.updateAll(getApplication())
         }
     }
 
@@ -157,6 +176,17 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
     fun setTagActive(tagId: Long, active: Boolean) {
         viewModelScope.launch {
             if (active) tagDao.addTag(todayEpochDay.value, tagId) else tagDao.removeTag(todayEpochDay.value, tagId)
+        }
+    }
+
+    /** Sets today's amount for a substance tag; 0 clears it. Keeps entry_tags in sync with presence. */
+    fun setSubstanceAmount(tagId: Long, amount: Double) {
+        val date = todayEpochDay.value
+        viewModelScope.launch {
+            if (amount <= 0.0) substanceDao.delete(date, tagId) else substanceDao.upsert(SubstanceLog(date, tagId, amount))
+            val present = tagDao.tagIdsForDate(date).contains(tagId)
+            if (amount > 0.0 && !present) tagDao.addTag(date, tagId)
+            if (amount <= 0.0 && present) tagDao.removeTag(date, tagId)
         }
     }
 }

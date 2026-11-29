@@ -22,6 +22,7 @@ object MockData {
         val medicationLogs = JSONArray()
         val entryTags = JSONArray()
         val entryWarnings = JSONArray()
+        val substanceLogs = JSONArray()
 
         // fixed actors
         val medId = 1L
@@ -69,6 +70,9 @@ object MockData {
             }
             if (random.nextFloat() < 0.18f) {
                 entryTags.put(JSONObject().apply { put("date", day); put("tagId", alcoholTag) })
+                // 1-3 units normally, 3-6 during mania.
+                val units = if (inMania) 3 + random.nextInt(0, 4) else 1 + random.nextInt(0, 3)
+                substanceLogs.put(JSONObject().apply { put("date", day); put("tagId", alcoholTag); put("amount", units.toDouble()) })
             }
             if (random.nextFloat() < 0.3f && !inDepression) {
                 entryTags.put(JSONObject().apply { put("date", day); put("tagId", socialTag) })
@@ -105,7 +109,7 @@ object MockData {
         })
         val tags = JSONArray()
             .put(tagJson(exerciseTag, "Exercise"))
-            .put(tagJson(alcoholTag, "Alcohol"))
+            .put(tagJson(alcoholTag, "Alcohol", kind = "SUBSTANCE", unit = "units"))
             .put(tagJson(socialTag, "Social"))
             .put(tagJson(poorSleepTag, "Poor sleep"))
         val warnings = JSONArray()
@@ -122,6 +126,7 @@ object MockData {
             put("entryWarnings", entryWarnings)
             put("tags", tags)
             put("entryTags", entryTags)
+            put("substanceLogs", substanceLogs)
             put("safetyPlan", JSONObject().apply { put("reasonsForLiving", "Family and friends"); put("emergencyNumber", "988") })
             put("settings", JSONObject().apply { put("dailyLogEnabled", false); put("dailyLogMinutes", 1260) })
         }
@@ -129,7 +134,7 @@ object MockData {
         Backup.importJson(db, root.toString())
     }
 
-    private fun tagJson(id: Long, name: String) = JSONObject().apply { put("id", id); put("name", name); put("active", true) }
+    private fun tagJson(id: Long, name: String, kind: String = "ACTIVITY", unit: String = "") = JSONObject().apply { put("id", id); put("name", name); put("active", true); put("kind", kind); put("unit", unit) }
     private fun warnJson(id: Long, text: String, kind: String) = JSONObject().apply { put("id", id); put("text", text); put("active", true); put("kind", kind) }
 
     private val NOTES = listOf(

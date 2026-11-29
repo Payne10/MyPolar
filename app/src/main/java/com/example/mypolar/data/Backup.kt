@@ -11,7 +11,7 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
 
-private const val BACKUP_VERSION = 2
+private const val BACKUP_VERSION = 3
 private const val PBKDF2_ITERATIONS = 120_000
 private const val KEY_BITS = 256
 private const val GCM_TAG_BITS = 128
@@ -128,12 +128,28 @@ object Backup {
         root.put("entryWarnings", entryWarnings)
 
         val tags = JSONArray()
-        db.tagDao().allTags().forEach { t -> tags.put(JSONObject().apply { put("id", t.id); put("name", t.name); put("active", t.active) }) }
+        db.tagDao().allTags().forEach { t ->
+            tags.put(JSONObject().apply { put("id", t.id); put("name", t.name); put("active", t.active); put("kind", t.kind); put("unit", t.unit) })
+        }
         root.put("tags", tags)
 
         val entryTags = JSONArray()
         db.tagDao().allEntryTags().forEach { t -> entryTags.put(JSONObject().apply { put("date", t.date); put("tagId", t.tagId) }) }
         root.put("entryTags", entryTags)
+
+        val substanceLogs = JSONArray()
+        db.substanceDao().allLogs().forEach { l ->
+            substanceLogs.put(JSONObject().apply { put("date", l.date); put("tagId", l.tagId); put("amount", l.amount) })
+        }
+        root.put("substanceLogs", substanceLogs)
+
+        val healthMetrics = JSONArray()
+        db.healthDao().all().forEach { h ->
+            healthMetrics.put(JSONObject().apply {
+                put("date", h.date); put("sleepMinutes", h.sleepMinutes ?: JSONObject.NULL); put("steps", h.steps ?: JSONObject.NULL)
+            })
+        }
+        root.put("healthMetrics", healthMetrics)
 
         db.safetyPlanDao().get()?.let { p ->
             root.put("safetyPlan", JSONObject().apply {
@@ -240,7 +256,13 @@ object Backup {
                 val o = tags.optJSONObject(i) ?: return@mapNotNull null
                 val name = o.optString("name", "").trim()
                 if (name.isBlank()) return@mapNotNull null
-                ActivityTag(id = o.optLong("id", 0), name = name.take(80), active = o.optBoolean("active", true))
+                ActivityTag(
+                    id = o.optLong("id", 0),
+                    name = name.take(80),
+                    active = o.optBoolean("active", true),
+                    kind = o.optString("kind", ActivityTag.KIND_ACTIVITY).takeIf { it == ActivityTag.KIND_SUBSTANCE } ?: ActivityTag.KIND_ACTIVITY,
+                    unit = o.optString("unit", "").take(40),
+                )
             }
             db.tagDao().insertAll(tagList)
             val knownTagIds = tagList.map { it.id }.toSet()
@@ -251,6 +273,29 @@ object Backup {
                 val tid = o.optLong("tagId", -1)
                 if (date == Long.MIN_VALUE || tid !in knownTagIds) continue
                 db.tagDao().addTag(date, tid)
+            }
+            val substanceArr = root.optJSONArray("substanceLogs") ?: JSONArray()
+            for (i in 0 until substanceArr.length()) {
+                val o = substanceArr.optJSONObject(i) ?: continue
+                val date = o.optLong("date", Long.MIN_VALUE)
+                val tid = o.optLong("tagId", -1)
+                val amount = o.optDouble("amount", 0.0)
+                if (date == Long.MIN_VALUE || tid !in knownTagIds || amount <= 0.0) continue
+                db.substanceDao().upsert(SubstanceLog(date = date, tagId = tid, amount = amount))
+            }
+
+            val healthArr = root.optJSONArray("healthMetrics") ?: JSONArray()
+            for (i in 0 until healthArr.length()) {
+                val o = healthArr.optJSONObject(i) ?: continue
+                val date = o.optLong("date", Long.MIN_VALUE)
+                if (date == Long.MIN_VALUE) continue
+                db.healthDao().upsert(
+                    HealthMetric(
+                        date = date,
+                        sleepMinutes = if (o.isNull("sleepMinutes")) null else o.optInt("sleepMinutes").takeIf { it in 0..24 * 60 },
+                        steps = if (o.isNull("steps")) null else o.optInt("steps").takeIf { it in 0..1_000_000 },
+                    )
+                )
             }
 
             root.optJSONObject("safetyPlan")?.let { p ->

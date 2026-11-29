@@ -4,9 +4,11 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import com.example.mypolar.data.dao.HealthDao
 import com.example.mypolar.data.dao.MedicationDao
 import com.example.mypolar.data.dao.SafetyPlanDao
 import com.example.mypolar.data.dao.SettingsDao
+import com.example.mypolar.data.dao.SubstanceDao
 import com.example.mypolar.data.dao.TagDao
 import com.example.mypolar.data.dao.WarningSignDao
 
@@ -19,10 +21,12 @@ import com.example.mypolar.data.dao.WarningSignDao
         EntryWarning::class,
         ActivityTag::class,
         EntryTag::class,
+        SubstanceLog::class,
         SafetyPlan::class,
         ReminderSettings::class,
+        HealthMetric::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class MoodDatabase : RoomDatabase() {
@@ -31,6 +35,8 @@ abstract class MoodDatabase : RoomDatabase() {
     abstract fun medicationDao(): MedicationDao
     abstract fun warningSignDao(): WarningSignDao
     abstract fun tagDao(): TagDao
+    abstract fun substanceDao(): SubstanceDao
+    abstract fun healthDao(): HealthDao
     abstract fun safetyPlanDao(): SafetyPlanDao
     abstract fun settingsDao(): SettingsDao
 
@@ -45,7 +51,7 @@ abstract class MoodDatabase : RoomDatabase() {
                     MoodDatabase::class.java,
                     "mypolar.db",
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { instance = it }
             }

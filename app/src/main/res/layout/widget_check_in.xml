@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@drawable/widget_bg"
+    android:padding="12dp">
+
+    <TextView
+        android:id="@+id/widget_date"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:textColor="#938F99"
+        android:textSize="11sp"
+        android:textAllCaps="true"
+        android:letterSpacing="0.08" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:layout_marginTop="4dp">
+
+        <TextView
+            android:id="@+id/widget_mood_dot"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="●"
+            android:textColor="#938F99"
+            android:textSize="14sp" />
+
+        <TextView
+            android:id="@+id/widget_mood_label"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="6dp"
+            android:text="Not checked in"
+            android:textColor="#E6E1E5"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            android:maxLines="1"
+            android:ellipsize="end" />
+
+        <TextView
+            android:id="@+id/widget_streak"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="#938F99"
+            android:textSize="11sp"
+            android:maxLines="1" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginTop="8dp"
+        android:weightSum="7">
+
+        <Button
+            android:id="@+id/btn_mood_minus_3"
+            android:layout_width="0dp"
+            android:layout_height="36dp"
+            android:layout_weight="1"
+            android:minWidth="0dp"
+            android:insetLeft="0dp"
+            android:insetRight="0dp"
+            android:background="@android:color/transparent"
+            android:text="-3"
+            android:textColor="#CAC4D0"
+            android:textSize="12sp" />
+
+        <Button
+            android:id="@+id/btn_mood_minus_2"
+            android:layout_width="0dp"
+            android:layout_height="36dp"
+            android:layout_weight="1"
+            android:minWidth="0dp"
+            android:insetLeft="0dp"
+            android:insetRight="0dp"
+            android:background="@android:color/transparent"
+            android:text="-2"
+            android:textColor="#CAC4D0"
+            android:textSize="12sp" />
+
+        <Button
+            android:id="@+id/btn_mood_minus_1"
+            android:layout_width="0dp"
+            android:layout_height="36dp"
+            android:layout_weight="1"
+            android:minWidth="0dp"
+            android:insetLeft="0dp"
+            android:insetRight="0dp"
+            android:background="@android:color/transparent"
+            android:text="-1"
+            android:textColor="#CAC4D0"
+            android:textSize="12sp" />
+
+        <Button
+            android:id="@+id/btn_mood_zero"
+            android:layout_width="0dp"
+            android:layout_height="36dp"
+            android:layout_weight="1"
+            android:minWidth="0dp"
+            android:insetLeft="0dp"
+            android:insetRight="0dp"
+            android:background="@android:color/transparent"
+            android:text="0"
+            android:textColor="#CAC4D0"
+            android:textSize="12sp" />
+
+        <Button
+            android:id="@+id/btn_mood_plus_1"
+            android:layout_width="0dp"
+            android:layout_height="36dp"
+            android:layout_weight="1"
+            android:minWidth="0dp"
+            android:insetLeft="0dp"
+            android:insetRight="0dp"
+            android:background="@android:color/transparent"
+            android:text="+1"
+            android:textColor="#CAC4D0"
+            android:textSize="12sp" />
+
+        <Button
+            android:id="@+id/btn_mood_plus_2"
+            android:layout_width="0dp"
+            android:layout_height="36dp"
+            android:layout_weight="1"
+            android:minWidth="0dp"
+            android:insetLeft="0dp"
+            android:insetRight="0dp"
+            android:background="@android:color/transparent"
+            android:text="+2"
+            android:textColor="#CAC4D0"
+            android:textSize="12sp" />
+
+        <Button
+            android:id="@+id/btn_mood_plus_3"
+            android:layout_width="0dp"
+            android:layout_height="36dp"
+            android:layout_weight="1"
+            android:minWidth="0dp"
+            android:insetLeft="0dp"
+            android:insetRight="0dp"
+            android:background="@android:color/transparent"
+            android:text="+3"
+            android:textColor="#CAC4D0"
+            android:textSize="12sp" />
+    </LinearLayout>
+</LinearLayout>

@@ -126,3 +126,38 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
         )
     }
 }
+
+/**
+ * v3 -> v4: quantify substance tags (kind/unit on tags + substance_logs amounts)
+ * and add Health Connect metric storage (health_metrics).
+ */
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `tags` ADD COLUMN `kind` TEXT NOT NULL DEFAULT 'ACTIVITY'")
+        db.execSQL("ALTER TABLE `tags` ADD COLUMN `unit` TEXT NOT NULL DEFAULT ''")
+        // Demo datasets seeded before v4 carry a boolean "Alcohol" tag; promote it to a quantified substance.
+        db.execSQL("UPDATE `tags` SET `kind` = 'SUBSTANCE', `unit` = 'units' WHERE LOWER(`name`) = 'alcohol'")
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `substance_logs` (
+                `date` INTEGER NOT NULL,
+                `tagId` INTEGER NOT NULL,
+                `amount` REAL NOT NULL,
+                PRIMARY KEY(`date`, `tagId`),
+                FOREIGN KEY(`tagId`) REFERENCES `tags`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+            )
+            """.trimIndent(),
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_substance_logs_tagId` ON `substance_logs` (`tagId`)")
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `health_metrics` (
+                `date` INTEGER NOT NULL,
+                `sleepMinutes` INTEGER,
+                `steps` INTEGER,
+                PRIMARY KEY(`date`)
+            )
+            """.trimIndent(),
+        )
+    }
+}

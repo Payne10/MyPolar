@@ -11,6 +11,8 @@ import com.example.mypolar.data.MoodDatabase
 import com.example.mypolar.data.ReminderSettings
 import com.example.mypolar.data.SafetyPlan
 import com.example.mypolar.data.WarningSign
+import com.example.mypolar.data.health.HealthConnectService
+import com.example.mypolar.reminders.HealthSyncWorker
 import com.example.mypolar.reminders.Reminders
 import java.io.File
 import java.time.LocalDate
@@ -93,9 +95,17 @@ class ManageViewModel(application: Application) : AndroidViewModel(application) 
     fun deleteWarning(id: Long) = viewModelScope.launch { warningDao.deleteById(id) }
 
     // ---- tags ----
-    fun addTag(name: String) {
+    fun addTag(name: String, isSubstance: Boolean = false, unit: String = "") {
         if (name.isBlank()) return
-        viewModelScope.launch { tagDao.insert(ActivityTag(name = name.trim())) }
+        viewModelScope.launch {
+            tagDao.insert(
+                ActivityTag(
+                    name = name.trim(),
+                    kind = if (isSubstance) ActivityTag.KIND_SUBSTANCE else ActivityTag.KIND_ACTIVITY,
+                    unit = if (isSubstance) unit.trim() else "",
+                )
+            )
+        }
     }
 
     fun updateTag(tag: ActivityTag) = viewModelScope.launch { tagDao.update(tag) }
@@ -103,19 +113,22 @@ class ManageViewModel(application: Application) : AndroidViewModel(application) 
 
     // ---- demo data ----
     fun loadDemoData() = viewModelScope.launch {
-        MockData.seed(db)
+        withContext(Dispatchers.IO) { MockData.seed(db) }
         rescheduleAllReminders()
     }
 
     // ---- backup / restore ----
-    suspend fun backupJson(passphrase: String? = null): String = Backup.exportJson(db, passphrase)
+    suspend fun backupJson(passphrase: String? = null): String =
+        withContext(Dispatchers.IO) { Backup.exportJson(db, passphrase) }
     fun isBackupEncrypted(json: String): Boolean = Backup.isEncrypted(json)
     suspend fun restoreJson(json: String, passphrase: String? = null) {
-        // Alarms for medications the restore removes would otherwise linger and fire into the void.
-        val before = withContext(Dispatchers.IO) { db.medicationDao().allMedications().map { it.id }.toSet() }
-        Backup.importJson(db, json, passphrase)
-        val after = withContext(Dispatchers.IO) { db.medicationDao().allMedications().map { it.id }.toSet() }
-        (before - after).forEach { Reminders.cancelMedication(getApplication(), it) }
+        withContext(Dispatchers.IO) {
+            // Alarms for medications the restore removes would otherwise linger and fire into the void.
+            val before = db.medicationDao().allMedications().map { it.id }.toSet()
+            Backup.importJson(db, json, passphrase)
+            val after = db.medicationDao().allMedications().map { it.id }.toSet()
+            (before - after).forEach { Reminders.cancelMedication(getApplication(), it) }
+        }
         rescheduleAllReminders()
     }
 
@@ -159,6 +172,17 @@ class ManageViewModel(application: Application) : AndroidViewModel(application) 
             settingsDao.upsert(current.copy(dailyLogEnabled = enabled, dailyLogMinutes = minutes))
             if (enabled) Reminders.scheduleDailyLog(getApplication(), minutes)
             else Reminders.cancelDailyLog(getApplication())
+        }
+    }
+
+    // ---- Health Connect ----
+
+    /** Immediate pull of yesterday + today from Health Connect. */
+    fun syncHealthNow(onDone: (String) -> Unit) {
+        viewModelScope.launch {
+            val today = LocalDate.now()
+            HealthConnectService.syncIntoDb(getApplication(), today.minusDays(1), today)
+            onDone("Synced.")
         }
     }
 }

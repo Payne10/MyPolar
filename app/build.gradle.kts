@@ -62,6 +62,7 @@ dependencies {
     implementation(libs.androidx.material.icons.core)
 
     implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.androidx.health.connect.client)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
 
     implementation(libs.androidx.room.runtime)

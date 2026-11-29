@@ -7,8 +7,10 @@ import com.example.mypolar.data.EntryTag
 import com.example.mypolar.data.EntryWarning
 import com.example.mypolar.data.Medication
 import com.example.mypolar.data.MedicationLog
+import com.example.mypolar.data.HealthMetric
 import com.example.mypolar.data.MoodDatabase
 import com.example.mypolar.data.MoodEntry
+import com.example.mypolar.data.SubstanceLog
 import com.example.mypolar.data.WarningSign
 import java.time.LocalDate
 import kotlin.math.roundToInt
@@ -35,6 +37,8 @@ class InsightsViewModel(application: Application) : AndroidViewModel(application
     val entryTags: Flow<List<EntryTag>> = db.tagDao().observeEntryTags()
     val warnings: Flow<List<WarningSign>> = db.warningSignDao().observeAll()
     val entryWarnings: Flow<List<EntryWarning>> = db.warningSignDao().observeEntryWarnings()
+    val substanceLogs: Flow<List<SubstanceLog>> = db.substanceDao().observeAll()
+    val healthMetrics: Flow<List<HealthMetric>> = db.healthDao().observeAll()
 
     fun filter(entries: List<MoodEntry>, range: Range): List<MoodEntry> {
         val cutoff = range.days?.let { LocalDate.now().minusDays(it.toLong()).toEpochDay() }
@@ -94,24 +98,32 @@ class InsightsViewModel(application: Application) : AndroidViewModel(application
     }
 }
 
-data class Correlation(val name: String, val delta: Float, val withCount: Int, val withoutCount: Int)
+data class Correlation(val name: String, val delta: Float, val withCount: Int, val withoutCount: Int, val avgAmount: Float? = null, val unit: String = "")
 
 fun tagCorrelations(
     entries: List<MoodEntry>,
     tags: List<ActivityTag>,
     entryTags: List<EntryTag>,
+    substanceLogs: List<SubstanceLog> = emptyList(),
 ): List<Correlation> {
     val moodByDate = entries.associateBy { it.date }.mapValues { it.value.mood }
     return tags.filter { it.active }.mapNotNull { tag ->
         val withDates = entryTags.filter { it.tagId == tag.id }.map { it.date }.toSet().filter { moodByDate.containsKey(it) }
         val without = moodByDate.keys.filter { it !in withDates }
         if (withDates.isEmpty() || without.isEmpty()) null
-        else Correlation(
-            name = tag.name,
-            delta = withDates.map { moodByDate[it]!! }.average().toFloat() - without.map { moodByDate[it]!! }.average().toFloat(),
-            withCount = withDates.size,
-            withoutCount = without.size,
-        )
+        else {
+            val amounts = if (tag.kind == ActivityTag.KIND_SUBSTANCE) {
+                substanceLogs.filter { it.tagId == tag.id && it.date in withDates }.map { it.amount }
+            } else emptyList()
+            Correlation(
+                name = tag.name,
+                delta = withDates.map { moodByDate[it]!! }.average().toFloat() - without.map { moodByDate[it]!! }.average().toFloat(),
+                withCount = withDates.size,
+                withoutCount = without.size,
+                avgAmount = amounts.takeIf { it.isNotEmpty() }?.average()?.toFloat(),
+                unit = tag.unit,
+            )
+        }
     }.sortedByDescending { kotlin.math.abs(it.delta) }
 }
 

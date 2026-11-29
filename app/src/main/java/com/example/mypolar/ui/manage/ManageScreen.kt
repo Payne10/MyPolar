@@ -2,30 +2,47 @@ package com.example.mypolar.ui.manage
 
 import android.Manifest
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Face
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -37,24 +54,41 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.mypolar.data.health.HealthConnectService
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
+import com.example.mypolar.data.ActivityTag
 import com.example.mypolar.data.Medication
 import com.example.mypolar.data.ReminderSettings
 import com.example.mypolar.data.SafetyPlan
 import com.example.mypolar.data.WarningSign
+import com.example.mypolar.reminders.HealthSyncWorker
 import com.example.mypolar.reminders.Reminders
+import com.example.mypolar.ui.components.RowDivider
+import com.example.mypolar.ui.components.SectionCard
+import com.example.mypolar.ui.components.SectionGap
+import com.example.mypolar.ui.components.ScreenScaffold
+import com.example.mypolar.ui.components.SettingRow
+import com.example.mypolar.ui.components.TagPill
+import androidx.health.connect.client.PermissionController
 
 @Composable
 fun ManageScreen(
+    dynamicColor: Boolean,
+    onDynamicColorChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: ManageViewModel = viewModel(),
 ) {
@@ -64,118 +98,320 @@ fun ManageScreen(
     val safetyPlan by viewModel.safetyPlan.collectAsState()
     val settings by viewModel.settings.collectAsState()
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+    var medDialog by remember { mutableStateOf<Medication?>(null) }
+    var showAddWarning by remember { mutableStateOf(false) }
+    var showAddTag by remember { mutableStateOf(false) }
+    var warningToDelete by remember { mutableStateOf<WarningSign?>(null) }
+    var tagToDelete by remember { mutableStateOf<ActivityTag?>(null) }
+
+    ScreenScaffold(
+        title = "Manage",
+        subtitle = "Medications, reminders, safety plan, and your data.",
+        modifier = modifier,
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Manage", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-            Text("Medications, reminders, safety plan, and your data.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        SectionCard(title = "Appearance", icon = Icons.Filled.Face) {
+            SettingRow(
+                title = "Material You colors",
+                subtitle = "Match the app to your device wallpaper (Android 12+)",
+                trailing = {
+                    Switch(
+                        checked = dynamicColor,
+                        onCheckedChange = onDynamicColorChange,
+                        enabled = Build.VERSION.SDK_INT >= 31,
+                    )
+                },
+            )
         }
+        Spacer(Modifier.height(SectionGap))
 
-        MedicationsSection(medications, viewModel)
-        WarningSignsSection(warnings, viewModel)
-        TagsSection(tags, viewModel)
+        HealthConnectSection(viewModel)
+        Spacer(Modifier.height(SectionGap))
+
+        SectionCard(
+            title = "Medications",
+            icon = Icons.Filled.Notifications,
+            action = {
+                TextButton(onClick = { medDialog = NEW_MEDICATION }) {
+                    Icon(Icons.Filled.Add, contentDescription = null)
+                    Spacer(Modifier.width(4.dp))
+                    Text("Add medication")
+                }
+            },
+        ) {
+            if (medications.isEmpty()) {
+                Text(
+                    "No medications yet.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                medications.forEachIndexed { index, med ->
+                    SettingRow(
+                        title = med.name,
+                        subtitle = medicationSummary(med),
+                        trailing = {
+                            IconButton(onClick = { medDialog = med }) {
+                                Icon(Icons.Filled.Edit, contentDescription = "Edit ${med.name}")
+                            }
+                        },
+                    )
+                    if (index < medications.lastIndex) RowDivider()
+                }
+            }
+        }
+        Spacer(Modifier.height(SectionGap))
+
+        SectionCard(
+            title = "Warning signs",
+            icon = Icons.Filled.Warning,
+            action = {
+                TextButton(onClick = { showAddWarning = true }) {
+                    Icon(Icons.Filled.Add, contentDescription = null)
+                    Spacer(Modifier.width(4.dp))
+                    Text("Add")
+                }
+            },
+        ) {
+            if (warnings.isEmpty()) {
+                Text(
+                    "No warning signs yet. They appear on the Today screen.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                warnings.forEachIndexed { index, sign ->
+                    SettingRow(
+                        title = sign.text,
+                        subtitle = sign.kind.lowercase(),
+                        trailing = {
+                            IconButton(onClick = { warningToDelete = sign }) {
+                                Icon(Icons.Filled.Delete, contentDescription = "Remove ${sign.text}")
+                            }
+                        },
+                    )
+                    if (index < warnings.lastIndex) RowDivider()
+                }
+            }
+        }
+        Spacer(Modifier.height(SectionGap))
+
+        SectionCard(
+            title = "Tags",
+            icon = Icons.Filled.Star,
+            action = {
+                TextButton(onClick = { showAddTag = true }) {
+                    Icon(Icons.Filled.Add, contentDescription = null)
+                    Spacer(Modifier.width(4.dp))
+                    Text("Add")
+                }
+            },
+        ) {
+            if (tags.isEmpty()) {
+                Text(
+                    "No tags yet. Tag days (exercise, alcohol, social) to correlate them with mood.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                tags.forEachIndexed { index, tag ->
+                    SettingRow(
+                        title = tag.name,
+                        trailing = {
+                            IconButton(onClick = { tagToDelete = tag }) {
+                                Icon(Icons.Filled.Delete, contentDescription = "Remove ${tag.name}")
+                            }
+                        },
+                    )
+                    if (index < tags.lastIndex) RowDivider()
+                }
+            }
+        }
+        Spacer(Modifier.height(SectionGap))
+
+        DataManagementSection(viewModel)
+        Spacer(Modifier.height(SectionGap))
+
         RemindersSection(settings, viewModel)
+        Spacer(Modifier.height(SectionGap))
+
         SafetyPlanSection(safetyPlan ?: SafetyPlan(), viewModel)
-        BackupSection(viewModel)
+        Spacer(Modifier.height(SectionGap))
+
         CrisisSection()
+    }
 
-        Spacer(Modifier.height(24.dp))
+    if (medDialog != null) {
+        MedicationDialog(med = medDialog?.takeUnless { it.id == -1L }, vm = viewModel, onDismiss = { medDialog = null })
+    }
+    if (showAddWarning) {
+        WarningSignDialog(vm = viewModel, onDismiss = { showAddWarning = false })
+    }
+    if (showAddTag) {
+        TagDialog(vm = viewModel, onDismiss = { showAddTag = false })
+    }
+    warningToDelete?.let { sign ->
+        AlertDialog(
+            onDismissRequest = { warningToDelete = null },
+            title = { Text("Remove warning sign?") },
+            text = { Text("This permanently deletes this warning sign.") },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            confirmButton = {
+                TextButton(onClick = { viewModel.deleteWarning(sign.id); warningToDelete = null }) {
+                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { warningToDelete = null }) { Text("Cancel") } },
+        )
+    }
+    tagToDelete?.let { tag ->
+        AlertDialog(
+            onDismissRequest = { tagToDelete = null },
+            title = { Text("Remove tag?") },
+            text = { Text("This permanently deletes this tag.") },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            confirmButton = {
+                TextButton(onClick = { viewModel.deleteTag(tag.id); tagToDelete = null }) {
+                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { tagToDelete = null }) { Text("Cancel") } },
+        )
     }
 }
 
-@Composable
-private fun SectionHeader(title: String, subtitle: String) {
-    Column {
-        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
+private fun medicationSummary(med: Medication): String =
+    buildList {
+        if (med.dose.isNotBlank()) add(med.dose)
+        if (med.schedule.isNotBlank()) add(med.schedule)
+        add(if (med.active) "Active" else "Inactive")
+    }.joinToString(" · ")
 
 @Composable
-private fun MedicationsSection(medications: List<Medication>, vm: ManageViewModel) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow), shape = MaterialTheme.shapes.extraLarge) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SectionHeader("Medications", "Track what you take and log it each day.")
+private fun MedicationDialog(
+    med: Medication?,
+    vm: ManageViewModel,
+    onDismiss: () -> Unit,
+) {
+    var name by remember(med?.id) { mutableStateOf(med?.name.orEmpty()) }
+    var dose by remember(med?.id) { mutableStateOf(med?.dose.orEmpty()) }
+    var schedule by remember(med?.id) { mutableStateOf(med?.schedule.orEmpty()) }
+    var reminderOn by remember(med?.id) { mutableStateOf(med?.reminderEnabled ?: false) }
+    var hour by remember(med?.id) { mutableStateOf((med?.reminderMinutes ?: 480) / 60) }
+    var minute by remember(med?.id) { mutableStateOf((med?.reminderMinutes ?: 480) % 60) }
+    var showStop by remember { mutableStateOf(false) }
+    var nameFocused by remember { mutableStateOf(false) }
 
-            medications.forEach { med ->
-                MedicationRow(med, vm)
-                HorizontalDivider()
-            }
-
-            var name by remember { mutableStateOf("") }
-            var dose by remember { mutableStateOf("") }
-            var schedule by remember { mutableStateOf("") }
-
-            Text("Add medication", style = MaterialTheme.typography.labelLarge)
-            OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = dose, onValueChange = { dose = it }, label = { Text("Dose") }, modifier = Modifier.weight(1f), singleLine = true)
-                OutlinedTextField(value = schedule, onValueChange = { schedule = it }, label = { Text("Schedule") }, modifier = Modifier.weight(1f), singleLine = true)
-            }
-            Button(
-                onClick = { vm.addMedication(name, dose, schedule); name = ""; dose = ""; schedule = "" },
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("Add") }
-        }
-    }
-}
-
-@Composable
-private fun MedicationRow(med: Medication, vm: ManageViewModel) {
-    var name by remember(med.id) { mutableStateOf(med.name) }
-    var dose by remember(med.id) { mutableStateOf(med.dose) }
-    var reminderOn by remember(med.id) { mutableStateOf(med.reminderEnabled) }
-    var hour by remember(med.id) { mutableStateOf((med.reminderMinutes ?: 480) / 60) }
-    var minute by remember(med.id) { mutableStateOf((med.reminderMinutes ?: 480) % 60) }
-    var showStop by remember(med.id) { mutableStateOf(false) }
-
-    fun current() = med.copy(
+    fun current() = (med ?: Medication(name = "")).copy(
         name = name.trim(),
         dose = dose.trim(),
-        active = med.active,
+        schedule = schedule.trim(),
         reminderEnabled = reminderOn,
         reminderMinutes = if (reminderOn) hour * 60 + minute else null,
     )
 
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (med == null) "Add medication" else "Edit medication") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box {
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        label = { Text("Name") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onFocusChanged { nameFocused = it.isFocused },
+                    )
+                    val suggestions = remember(name) {
+                        val q = name.trim()
+                        if (q.isEmpty()) emptyList()
+                        else DRUG_CATALOG.filter { it.contains(q, ignoreCase = true) && !it.equals(q, ignoreCase = true) }.take(8)
+                    }
+                    DropdownMenu(
+                        expanded = nameFocused && suggestions.isNotEmpty(),
+                        onDismissRequest = {},
+                    ) {
+                        suggestions.forEach { s ->
+                            DropdownMenuItem(text = { Text(s) }, onClick = { name = s })
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = dose,
+                        onValueChange = { dose = it },
+                        label = { Text("Dose") },
+                        placeholder = { Text("e.g. 100 mg") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        value = schedule,
+                        onValueChange = { schedule = it },
+                        label = { Text("Schedule") },
+                        placeholder = { Text("e.g. Morning, 2\u00d7 daily") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Reminder", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    Switch(
+                        checked = reminderOn,
+                        onCheckedChange = {
+                            reminderOn = it
+                            if (med != null) vm.updateMedication(current().copy(reminderEnabled = it))
+                        },
+                    )
+                }
+                if (reminderOn) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        TimeField("h", hour, 0, 23) { hour = it; if (med != null) vm.updateMedication(current()) }
+                        Text(":", style = MaterialTheme.typography.titleMedium)
+                        TimeField("m", minute, 0, 59) { minute = it; if (med != null) vm.updateMedication(current()) }
+                    }
+                }
+                if (med != null) {
+                    if (med.active) {
+                        TextButton(onClick = { showStop = true }) {
+                            Text("Stop medication", color = MaterialTheme.colorScheme.error)
+                        }
+                    } else {
+                        TextButton(onClick = { vm.setMedicationActive(med, true); onDismiss() }) {
+                            Text("Restart medication")
+                        }
+                    }
+                }
             }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(value = dose, onValueChange = { dose = it }, label = { Text("Dose") }, singleLine = true, modifier = Modifier.weight(1f))
-            if (showStop) {
-                AlertDialog(
-                    onDismissRequest = { showStop = false },
-                    title = { Text("Stop this medication?") },
-                    text = { Text("This hides the medication from adherence charts but keeps its history. Continue?") },
-                    confirmButton = {
-                        TextButton(onClick = { showStop = false; vm.setMedicationActive(med, false) }) { Text("Stop", color = MaterialTheme.colorScheme.error) }
-                    },
-                    dismissButton = { TextButton(onClick = { showStop = false }) { Text("Cancel") } },
-                )
-            } else {
-                TextButton(onClick = { showStop = true }) { Text("Remove") }
-            }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Reminder", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-            Switch(checked = reminderOn, onCheckedChange = { reminderOn = it; vm.updateMedication(current().copy(reminderEnabled = it)) })
-        }
-        if (reminderOn) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                TimeField("h", hour, 0, 23) { hour = it; vm.updateMedication(current()) }
-                Text(":", style = MaterialTheme.typography.titleMedium)
-                TimeField("m", minute, 0, 59) { minute = it; vm.updateMedication(current()) }
-            }
-        }
-        Button(onClick = { vm.updateMedication(current()) }, modifier = Modifier.fillMaxWidth()) { Text("Save medication") }
+        },
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        confirmButton = {
+            TextButton(onClick = {
+                if (med == null) vm.addMedication(name, dose, schedule) else vm.updateMedication(current())
+                onDismiss()
+            }) { Text(if (med == null) "Add" else "Save") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+
+    if (showStop) {
+        AlertDialog(
+            onDismissRequest = { showStop = false },
+            title = { Text("Stop this medication?") },
+            text = { Text("This hides the medication from adherence charts but keeps its history. Continue?") },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            confirmButton = {
+                TextButton(onClick = { showStop = false; onDismiss(); vm.setMedicationActive(med!!, false) }) {
+                    Text("Stop", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { showStop = false }) { Text("Cancel") } },
+        )
     }
 }
 
@@ -192,185 +428,81 @@ private fun TimeField(label: String, value: Int, min: Int, max: Int, onValueChan
 }
 
 @Composable
-private fun WarningSignsSection(warnings: List<WarningSign>, vm: ManageViewModel) {
-    var newText by remember { mutableStateOf("") }
-    var newKind by remember { mutableStateOf("BOTH") }
-    var showDelete by remember { mutableStateOf<Long?>(null) }
-
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow), shape = MaterialTheme.shapes.extraLarge) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SectionHeader("Warning signs", "Your personal early-warning signs. Checked on the Today screen.")
-            warnings.forEach { sign ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) { Text(sign.text, style = MaterialTheme.typography.bodyLarge) }
-                    Text(sign.kind.lowercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (showDelete == sign.id) {
-                        AlertDialog(
-                            onDismissRequest = { showDelete = null },
-                            title = { Text("Remove warning sign?") },
-                            text = { Text("This permanently deletes this warning sign.") },
-                            confirmButton = {
-                                TextButton(onClick = { vm.deleteWarning(sign.id); showDelete = null }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
-                            },
-                            dismissButton = { TextButton(onClick = { showDelete = null }) { Text("Cancel") } },
-                        )
-                    } else {
-                        TextButton(onClick = { showDelete = sign.id }) { Text("Remove") }
-                    }
-                }
-            }
-
-            OutlinedTextField(value = newText, onValueChange = { newText = it }, label = { Text("e.g. Sleeping 2h less than usual") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("BOTH", "MANIA", "DEPRESSION").forEach { k ->
-                    FilterChip(selected = newKind == k, onClick = { newKind = k }, label = { Text(k.lowercase()) })
-                }
-            }
-            Button(onClick = { vm.addWarning(newText, newKind); newText = "" }, modifier = Modifier.fillMaxWidth()) { Text("Add") }
-        }
-    }
-}
-
-@Composable
-private fun TagsSection(tags: List<com.example.mypolar.data.ActivityTag>, vm: ManageViewModel) {
-    var newName by remember { mutableStateOf("") }
-    var showDelete by remember { mutableStateOf<Long?>(null) }
-
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow), shape = MaterialTheme.shapes.extraLarge) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SectionHeader("Activity tags", "Tag days (e.g. exercise, alcohol, social). Insights correlates them with mood.")
-            var tagIdToDelete by remember { mutableStateOf<Long?>(null) }
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                tags.forEach { tag ->
-                    FilterChip(selected = true, onClick = {}, label = { Text(tag.name) })
-                }
-            }
-            tags.forEach { tag ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(tag.name, Modifier.weight(1f))
-                    if (showDelete == tag.id) {
-                        AlertDialog(
-                            onDismissRequest = { showDelete = null },
-                            title = { Text("Remove tag?") },
-                            text = { Text("This permanently deletes this tag.") },
-                            confirmButton = {
-                                TextButton(onClick = { vm.deleteTag(tag.id); showDelete = null }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
-                            },
-                            dismissButton = { TextButton(onClick = { showDelete = null }) { Text("Cancel") } },
-                        )
-                    } else {
-                        TextButton(onClick = { showDelete = tag.id }) { Text("Remove") }
-                    }
-                }
-            }
-
-            OutlinedTextField(value = newName, onValueChange = { newName = it }, label = { Text("e.g. Exercise") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-            Button(onClick = { vm.addTag(newName); newName = "" }, modifier = Modifier.fillMaxWidth()) { Text("Add") }
-        }
-    }
-}
-
-@Composable
-private fun RemindersSection(settings: ReminderSettings?, vm: ManageViewModel) {
-    val context = LocalContext.current
-    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    fun requestNotificationPermission() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-    }
-    val enabled = settings?.dailyLogEnabled ?: false
-    val minutes = settings?.dailyLogMinutes ?: 21 * 60
-    var hour by remember(settings?.dailyLogMinutes) { mutableStateOf(minutes / 60) }
-    var minute by remember(settings?.dailyLogMinutes) { mutableStateOf(minutes % 60) }
-
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow), shape = MaterialTheme.shapes.extraLarge) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SectionHeader("Reminders", "A daily nudge to log. Medication reminders are set per medication above.")
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Daily logging reminder", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                Switch(checked = enabled, onCheckedChange = { on -> vm.setDailyLogReminder(on, hour * 60 + minute); if (on) requestNotificationPermission() })
-            }
-            if (enabled) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TimeField("h", hour, 0, 23) { hour = it }
-                    Text(":", style = MaterialTheme.typography.titleMedium)
-                    TimeField("m", minute, 0, 59) { minute = it }
-                    Button(onClick = { vm.setDailyLogReminder(true, hour * 60 + minute) }) { Text("Set") }
-                }
-            }
-            Text("Notifications require the notification permission. If nothing appears, check Settings > Apps > MyPolar > Notifications.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (!Reminders.canScheduleExactAlarms(context)) {
-                Text(
-                    "Exact medication alarms are not allowed by the system, so medication reminders may be delayed.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
+private fun WarningSignDialog(vm: ManageViewModel, onDismiss: () -> Unit) {
+    var text by remember { mutableStateOf("") }
+    var kind by remember { mutableStateOf("BOTH") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add warning sign") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    label = { Text("e.g. Sleeping 2h less than usual") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
                 )
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    TextButton(onClick = {
-                        context.startActivity(
-                            Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
-                                data = android.net.Uri.parse("package:${context.packageName}")
-                            }
-                        )
-                    }) { Text("Allow exact alarms") }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("BOTH", "MANIA", "DEPRESSION").forEach { k ->
+                        TagPill(text = k.lowercase(), selected = kind == k, onClick = { kind = k })
+                    }
                 }
             }
-        }
-    }
+        },
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        confirmButton = {
+            TextButton(onClick = { vm.addWarning(text, kind); onDismiss() }) { Text("Add") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 @Composable
-private fun SafetyPlanSection(initial: SafetyPlan, vm: ManageViewModel) {
-    var reasons by remember(initial) { mutableStateOf(initial.reasonsForLiving) }
-    var warn by remember(initial) { mutableStateOf(initial.personalWarningSigns) }
-    var coping by remember(initial) { mutableStateOf(initial.copingStrategies) }
-    var people by remember(initial) { mutableStateOf(initial.peopleToContact) }
-    var professional by remember(initial) { mutableStateOf(initial.professionalContact) }
-    var emergency by remember(initial) { mutableStateOf(initial.emergencyNumber) }
-    var hospital by remember(initial) { mutableStateOf(initial.hospital) }
-
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow), shape = MaterialTheme.shapes.extraLarge) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SectionHeader("Safety plan", "Your own crisis plan. Always reachable on the Safety tab.")
-
-            LabeledArea("Reasons for living", reasons) { reasons = it }
-            LabeledArea("My personal warning signs", warn) { warn = it }
-            LabeledArea("What helps me cope", coping) { coping = it }
-            LabeledArea("People to contact", people) { people = it }
-            LabeledArea("Professional contact (therapist / psychiatrist)", professional) { professional = it }
-            LabeledArea("Emergency number", emergency) { emergency = it }
-            LabeledArea("Hospital / crisis service", hospital) { hospital = it }
-
-            Button(
-                onClick = {
-                    vm.saveSafetyPlan(
-                        SafetyPlan(
-                            reasonsForLiving = reasons,
-                            personalWarningSigns = warn,
-                            copingStrategies = coping,
-                            peopleToContact = people,
-                            professionalContact = professional,
-                            emergencyNumber = emergency,
-                            hospital = hospital,
-                        )
+private fun TagDialog(vm: ManageViewModel, onDismiss: () -> Unit) {
+    var name by remember { mutableStateOf("") }
+    var isSubstance by remember { mutableStateOf(false) }
+    var unit by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add tag") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("e.g. Exercise") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = !isSubstance, onClick = { isSubstance = false }, label = { Text("Activity") })
+                    FilterChip(selected = isSubstance, onClick = { isSubstance = true }, label = { Text("Substance") })
+                }
+                if (isSubstance) {
+                    OutlinedTextField(
+                        value = unit,
+                        onValueChange = { unit = it },
+                        label = { Text("Unit (e.g. units, g, cigarettes)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
                     )
-                },
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("Save safety plan") }
-        }
-    }
+                }
+            }
+        },
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        confirmButton = {
+            TextButton(onClick = { vm.addTag(name, isSubstance, unit); onDismiss() }) { Text("Add") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 @Composable
-private fun LabeledArea(label: String, value: String, onValueChange: (String) -> Unit) {
-    OutlinedTextField(value = value, onValueChange = onValueChange, label = { Text(label) }, modifier = Modifier.fillMaxWidth(), minLines = 2)
-}
-
-
-@Composable
-private fun BackupSection(vm: ManageViewModel) {
+private fun DataManagementSection(vm: ManageViewModel) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var status by remember { mutableStateOf("") }
@@ -383,7 +515,7 @@ private fun BackupSection(vm: ManageViewModel) {
     var restorePassphrase by remember { mutableStateOf("") }
     var restoreError by remember { mutableStateOf<String?>(null) }
     var loadDemo by remember { mutableStateOf(false) }
-    val exportPassphraseRef = androidx.compose.runtime.rememberUpdatedState(exportPassphrase)
+    val exportPassphraseRef = rememberUpdatedState(exportPassphrase)
 
     val createDoc = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri == null) {
@@ -422,13 +554,68 @@ private fun BackupSection(vm: ManageViewModel) {
         }
     }
 
+    SectionCard(title = "Backup & restore", icon = Icons.Filled.Lock) {
+        SettingRow(
+            title = "Export backup",
+            subtitle = "Save everything to a JSON file, optionally encrypted with a passphrase.",
+            onClick = { showExportDialog = true },
+        )
+        RowDivider()
+        SettingRow(
+            title = "Restore from backup",
+            subtitle = "Replaces current data. Keep a backup first.",
+            onClick = { openDoc.launch(arrayOf("application/json", "*/*")) },
+        )
+        if (status.isNotBlank()) {
+            Spacer(Modifier.height(8.dp))
+            Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Nothing leaves your device unless you share it.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    Spacer(Modifier.height(SectionGap))
+
+    SectionCard(title = "Demo data", icon = Icons.Filled.Refresh) {
+        SettingRow(
+            title = "Load demo data",
+            subtitle = "Replaces ALL current mood entries and medications with 6 months of sample data.",
+            onClick = { loadDemo = true },
+        )
+    }
+    Spacer(Modifier.height(SectionGap))
+
+    SectionCard(
+        title = "Danger zone",
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+    ) {
+        Text(
+            "Permanently remove everything from this device.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onErrorContainer,
+        )
+        Spacer(Modifier.height(12.dp))
+        OutlinedButton(
+            onClick = { showDelete = true },
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+        ) { Text("Delete all data") }
+    }
+
     if (showExportDialog) {
         val mismatch = exportPassphrase.isNotBlank() && exportPassphrase != exportConfirm
         AlertDialog(
             onDismissRequest = { showExportDialog = false; exportPassphrase = ""; exportConfirm = "" },
             title = { Text("Back up data") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     Text("Optionally protect the backup with a passphrase.")
                     OutlinedTextField(
                         value = exportPassphrase,
@@ -462,6 +649,7 @@ private fun BackupSection(vm: ManageViewModel) {
                     }
                 }
             },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             confirmButton = {
                 TextButton(
                     enabled = !mismatch,
@@ -482,7 +670,10 @@ private fun BackupSection(vm: ManageViewModel) {
             onDismissRequest = { pendingRestoreJson = null; pendingRestoreEncrypted = false; restorePassphrase = ""; restoreError = null },
             title = { Text(if (pendingRestoreEncrypted) "Encrypted backup" else "Restore backup?") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     Text(
                         if (pendingRestoreEncrypted) "Enter the passphrase used when this backup was created."
                         else "This will replace your current data with the backup. Keep a backup first if needed."
@@ -504,6 +695,7 @@ private fun BackupSection(vm: ManageViewModel) {
                     }
                 }
             },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             confirmButton = {
                 TextButton(
                     enabled = !pendingRestoreEncrypted || restorePassphrase.isNotBlank(),
@@ -536,6 +728,7 @@ private fun BackupSection(vm: ManageViewModel) {
             onDismissRequest = { showDelete = false },
             title = { Text("Delete all data?") },
             text = { Text("This permanently deletes your mood entries, medications, tags, warning signs, safety plan, settings, and any cached export files from this device. This cannot be undone.") },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -549,37 +742,12 @@ private fun BackupSection(vm: ManageViewModel) {
         )
     }
 
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow), shape = MaterialTheme.shapes.extraLarge) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SectionHeader("Backup & restore", "Export everything to a JSON file you keep. Nothing leaves your device unless you share it.")
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(onClick = { showExportDialog = true }, modifier = Modifier.weight(1f)) { Text("Back up") }
-                Button(onClick = { openDoc.launch(arrayOf("application/json", "*/*")) }, modifier = Modifier.weight(1f)) { Text("Restore") }
-            }
-            if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("Restore replaces current data. Keep a backup first. Backups can be optionally encrypted with a passphrase.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-
-            HorizontalDivider()
-            Text("Demo", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-            Text("Replace everything with 6 months of sample mood/sleep/medication data to explore trends.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Button(onClick = { loadDemo = true }, modifier = Modifier.fillMaxWidth()) { Text("Load 6 months demo data") }
-
-            HorizontalDivider()
-            Text("Delete all data", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.error)
-            Text("Permanently remove everything from this device.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Button(
-                onClick = { showDelete = true },
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer),
-            ) { Text("Delete all data") }
-        }
-    }
-
     if (loadDemo) {
         AlertDialog(
             onDismissRequest = { loadDemo = false },
             title = { Text("Load demo data?") },
             text = { Text("This replaces ALL of your current mood entries and medications with 6 months of sample data. Your real data will be lost.") },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             confirmButton = {
                 TextButton(onClick = { loadDemo = false; vm.loadDemoData(); status = "Loaded 6 months of demo data." }) { Text("Load demo data") }
             },
@@ -589,10 +757,131 @@ private fun BackupSection(vm: ManageViewModel) {
 }
 
 @Composable
+private fun RemindersSection(settings: ReminderSettings?, vm: ManageViewModel) {
+    val context = LocalContext.current
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    fun requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+    val enabled = settings?.dailyLogEnabled ?: false
+    val minutes = settings?.dailyLogMinutes ?: 21 * 60
+    var hour by remember(settings?.dailyLogMinutes) { mutableStateOf(minutes / 60) }
+    var minute by remember(settings?.dailyLogMinutes) { mutableStateOf(minutes % 60) }
+
+    SectionCard(title = "Reminders", icon = Icons.Filled.Notifications) {
+        SettingRow(
+            title = "Daily logging reminder",
+            subtitle = "A daily nudge to log. Medication reminders are set per medication.",
+            trailing = {
+                Switch(
+                    checked = enabled,
+                    onCheckedChange = { on ->
+                        vm.setDailyLogReminder(on, hour * 60 + minute)
+                        if (on) requestNotificationPermission()
+                    },
+                )
+            },
+        )
+        if (enabled) {
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                TimeField("h", hour, 0, 23) { hour = it }
+                Text(":", style = MaterialTheme.typography.titleMedium)
+                TimeField("m", minute, 0, 59) { minute = it }
+                Button(onClick = { vm.setDailyLogReminder(true, hour * 60 + minute) }) { Text("Set") }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Notifications require the notification permission. If nothing appears, check Settings > Apps > MyPolar > Notifications.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (!Reminders.canScheduleExactAlarms(context)) {
+            Text(
+                "Exact medication alarms are not allowed by the system, so medication reminders may be delayed.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                TextButton(onClick = {
+                    context.startActivity(
+                        Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                            data = android.net.Uri.parse("package:${context.packageName}")
+                        }
+                    )
+                }) { Text("Allow exact alarms") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SafetyPlanSection(initial: SafetyPlan, vm: ManageViewModel) {
+    var reasons by remember(initial) { mutableStateOf(initial.reasonsForLiving) }
+    var warn by remember(initial) { mutableStateOf(initial.personalWarningSigns) }
+    var coping by remember(initial) { mutableStateOf(initial.copingStrategies) }
+    var people by remember(initial) { mutableStateOf(initial.peopleToContact) }
+    var professional by remember(initial) { mutableStateOf(initial.professionalContact) }
+    var emergency by remember(initial) { mutableStateOf(initial.emergencyNumber) }
+    var hospital by remember(initial) { mutableStateOf(initial.hospital) }
+
+    SectionCard(title = "Safety plan", icon = Icons.Filled.Person) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                "Your own crisis plan. Always reachable on the Safety tab.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            LabeledArea("Reasons for living", reasons) { reasons = it }
+            LabeledArea("My personal warning signs", warn) { warn = it }
+            LabeledArea("What helps me cope", coping) { coping = it }
+            LabeledArea("People to contact", people) { people = it }
+            LabeledArea("Professional contact (therapist / psychiatrist)", professional) { professional = it }
+            LabeledArea("Emergency number", emergency) { emergency = it }
+            LabeledArea("Hospital / crisis service", hospital) { hospital = it }
+            Button(
+                onClick = {
+                    vm.saveSafetyPlan(
+                        SafetyPlan(
+                            reasonsForLiving = reasons,
+                            personalWarningSigns = warn,
+                            copingStrategies = coping,
+                            peopleToContact = people,
+                            professionalContact = professional,
+                            emergencyNumber = emergency,
+                            hospital = hospital,
+                        )
+                    )
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Save safety plan") }
+        }
+    }
+}
+
+@Composable
+private fun LabeledArea(label: String, value: String, onValueChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label) },
+        modifier = Modifier.fillMaxWidth(),
+        minLines = 2,
+    )
+}
+
+@Composable
 private fun CrisisSection() {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow), shape = MaterialTheme.shapes.extraLarge) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionHeader("Crisis resources", "Includes your local number in Safety. These hotlines work without an account.")
+    SectionCard(title = "Crisis resources", icon = Icons.Filled.Phone) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                "Includes your local number in Safety. These hotlines work without an account.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             CrisisLine.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
         }
     }
@@ -605,3 +894,104 @@ private val CrisisLine = listOf(
     "Emergency services: 911 / 999 / 112",
     "Add your local crisis line in the safety plan above.",
 )
+
+/** Common medication names (generics + frequent brand names) offered as autocomplete suggestions. */
+private val DRUG_CATALOG = listOf(
+    // Mood stabilizers
+    "Lithium", "Lamotrigine", "Valproic acid", "Sodium valproate", "Divalproex sodium",
+    "Carbamazepine", "Oxcarbazepine",
+    // Antipsychotics
+    "Quetiapine", "Olanzapine", "Risperidone", "Aripiprazole", "Ziprasidone",
+    "Lurasidone", "Cariprazine", "Paliperidone", "Clozapine", "Asenapine",
+    // Antidepressants
+    "Fluoxetine", "Sertraline", "Escitalopram", "Citalopram", "Paroxetine",
+    "Venlafaxine", "Duloxetine", "Bupropion", "Mirtazapine", "Trazodone",
+    "Amitriptyline", "Nortriptyline", "Doxepin", "Clomipramine", "Imipramine",
+    // Anti-anxiety / sleep
+    "Hydroxyzine", "Buspirone", "Alprazolam", "Lorazepam", "Clonazepam",
+    "Diazepam", "Temazepam", "Zopiclone", "Zolpidem", "Eszopiclone",
+    "Melatonin", "Ramelteon",
+    // Other
+    "Gabapentin", "Pregabalin", "Modafinil", "Methylphenidate", "Amphetamine",
+    "Lisdexamfetamine", "Atomoxetine", "Propranolol", "Prednisone",
+    "Testosterone", "Estradiol",
+    // Brand names
+    "Lithobid", "Lamictal", "Depakote", "Depakene", "Tegretol", "Trileptal",
+    "Seroquel", "Zyprexa", "Risperdal", "Abilify", "Geodon", "Latuda",
+    "Vraylar", "Invega", "Clozaril", "Saphris", "Prozac", "Zoloft",
+    "Lexapro", "Celexa", "Paxil", "Effexor", "Cymbalta", "Wellbutrin",
+    "Remeron", "Tryptanol", "Silenor", "Xanax", "Ativan", "Klonopin",
+    "Valium", "Restoril", "Lunesta", "Ambien", "Neurontin", "Lyrica",
+    "Provigil", "Ritalin", "Adderall", "Vyvanse", "Strattera",
+)
+
+/** Sentinel for the "add medication" dialog; `null` means the dialog is closed. */
+private val NEW_MEDICATION = Medication(id = -1L, name = "")
+
+@Composable
+private fun HealthConnectSection(vm: ManageViewModel) {
+    val context = LocalContext.current
+    var status by remember { mutableStateOf<HealthConnectService.Status?>(null) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var refresh by remember { mutableIntStateOf(0) }
+
+    val requestPermissions = rememberLauncherForActivityResult(
+        PermissionController.createRequestPermissionResultContract(),
+    ) { granted ->
+        if (HealthConnectService.isRequiredGranted(granted)) {
+            HealthSyncWorker.ensureDailySchedule(context)
+        }
+        refresh++
+    }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { refresh++ }
+    LaunchedEffect(refresh) {
+        status = withContext(Dispatchers.IO) { HealthConnectService.status(context) }
+    }
+
+    SectionCard(title = "Health Connect", icon = Icons.Filled.Favorite) {
+        val s = status
+        when {
+            s == null -> {
+                Text(
+                    "Checking…",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            s == HealthConnectService.Status.UNAVAILABLE -> {
+                Text(
+                    "Health Connect isn't available on this device.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            s == HealthConnectService.Status.NOT_GRANTED -> {
+                Text(
+                    "Pull sleep and step data from your wearable automatically.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Spacer(Modifier.height(10.dp))
+                Button(
+                    onClick = { requestPermissions.launch(HealthConnectService.requiredPermissions()) },
+                ) {
+                    Text("Grant access")
+                }
+            }
+            s == HealthConnectService.Status.GRANTED -> {
+                Text(
+                    "Connected. Sleep and steps sync automatically every few hours.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Spacer(Modifier.height(10.dp))
+                Button(onClick = { vm.syncHealthNow { message = it } }) {
+                    Text("Sync now")
+                }
+            }
+        }
+        message?.let {
+            Spacer(Modifier.height(8.dp))
+            Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+        }
+    }
+}

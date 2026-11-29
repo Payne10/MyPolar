@@ -2,42 +2,45 @@ package com.example.mypolar.ui.insights
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Create
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Face
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import androidx.compose.material3.Surface
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -46,16 +49,33 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.mypolar.analytics.CycleEstimator
+import com.example.mypolar.data.Medication
 import com.example.mypolar.data.MoodEntry
-import com.example.mypolar.ui.insights.Range
+import com.example.mypolar.theme.MoodPalette
+import com.example.mypolar.ui.components.EmptyState
+import com.example.mypolar.ui.components.RowDivider
+import com.example.mypolar.ui.components.SectionCard
+import com.example.mypolar.ui.components.ScreenScaffold
+import com.example.mypolar.ui.components.SectionGap
+import com.example.mypolar.ui.components.SettingRow
+import com.example.mypolar.ui.components.StatTile
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
 import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun InsightsScreen(
     modifier: Modifier = Modifier,
@@ -69,12 +89,13 @@ fun InsightsScreen(
     val context = LocalContext.current
 
     val allMedications by viewModel.allMedications.collectAsState(initial = emptyList())
-    val medications by viewModel.medications.collectAsState(initial = emptyList())
     val medLogs by viewModel.medLogs.collectAsState(initial = emptyList())
     val tags by viewModel.tags.collectAsState(initial = emptyList())
     val entryTags by viewModel.entryTags.collectAsState(initial = emptyList())
     val warnings by viewModel.warnings.collectAsState(initial = emptyList())
     val entryWarnings by viewModel.entryWarnings.collectAsState(initial = emptyList())
+    val substanceLogs by viewModel.substanceLogs.collectAsState(initial = emptyList())
+    val healthMetrics by viewModel.healthMetrics.collectAsState(initial = emptyList())
 
     val adherence = remember(filtered, medLogs, allMedications) {
         InsightsViewModel.adherenceByDate(
@@ -83,58 +104,44 @@ fun InsightsScreen(
             dates = (if (aggregate) filtered else chartEntries).map { it.date }.toSet(),
         )
     }
-    val tagCorr = remember(filtered, tags, entryTags) { tagCorrelations(filtered, tags, entryTags) }
+    val tagCorr = remember(filtered, tags, entryTags, substanceLogs) { tagCorrelations(filtered, tags, entryTags, substanceLogs) }
     val warnCorr = remember(filtered, warnings, entryWarnings) { warningCorrelations(filtered, warnings, entryWarnings) }
+    // Cycle estimate uses the full history, not the selected range.
+    val cycle = remember(entries) { CycleEstimator.estimate(entries) }
+    val hcSleep = remember(healthMetrics) {
+        healthMetrics.filter { it.sleepMinutes != null }.associate { it.date to it.sleepMinutes!! / 60f }
+    }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+    ScreenScaffold(
+        title = "Insights",
+        subtitle = "Patterns from your check-ins",
+        modifier = modifier,
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                text = "Insights",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-            )
-            Text(
-                text = "Patterns, trends, and what your data suggests.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            Range.values().forEach { r ->
-                FilterChip(
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                Range.entries.forEachIndexed { index, r ->
+                SegmentedButton(
                     selected = range == r,
                     onClick = { range = r },
-                    label = { Text(r.label) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    shape = SegmentedButtonDefaults.itemShape(index = index, count = Range.entries.size),
+                    colors = SegmentedButtonDefaults.colors(
+                        activeContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        activeContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        inactiveContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     ),
-                )
+                ) {
+                    Text(r.label)
+                }
             }
         }
 
+        Spacer(Modifier.height(SectionGap))
+
         if (filtered.isEmpty()) {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                shape = MaterialTheme.shapes.extraLarge,
-            ) {
-                Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("No data for this range", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        text = "Log a few days on Today, or load demo data from Manage to explore trends.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+            EmptyState(
+                icon = Icons.Filled.Star,
+                title = "Not enough data yet",
+                subtitle = "Log a few check-ins to see patterns.",
+            )
         } else {
             if (aggregate) {
                 Text(
@@ -142,87 +149,141 @@ fun InsightsScreen(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                Spacer(Modifier.height(8.dp))
             }
-            MoodChart(entries = chartEntries, adherenceByDate = if (aggregate) emptyMap() else adherence)
-            SleepChart(entries = chartEntries)
-            StatsCard(entries = filtered, adherence = adherence.values.takeIf { it.isNotEmpty() }?.average()?.toFloat())
+            StatsRow(
+                entries = filtered,
+                adherence = adherence.values.takeIf { it.isNotEmpty() }?.average()?.toFloat(),
+            )
+
+            cycle?.let { c ->
+                Spacer(Modifier.height(SectionGap))
+                SectionCard(title = "Cycle estimate") {
+                    Text(
+                        "Mood tends to swing every ~${c.periodDays} days (${c.confidence} signal). A longer history sharpens this.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(SectionGap))
+            MoodTrendChart(entries = chartEntries, medications = allMedications, aggregate = aggregate)
+
+            if (!aggregate && adherence.isNotEmpty()) {
+                Spacer(Modifier.height(SectionGap))
+                AdherenceChart(entries = chartEntries, adherenceByDate = adherence)
+            }
+
+            Spacer(Modifier.height(SectionGap))
+            SleepChart(entries = chartEntries, hcOverrides = if (aggregate) null else hcSleep.ifEmpty { null })
+
+            HighlightsCard(entries = filtered)
+
+            Spacer(Modifier.height(SectionGap))
             CorrelationsCard(tagCorr, warnCorr)
-            ExportRow(entries = filtered, context = context)
+
+            Spacer(Modifier.height(SectionGap))
+            ExportCard(entries = filtered, context = context)
         }
     }
 }
 
 @Composable
-private fun MoodChart(entries: List<MoodEntry>, adherenceByDate: Map<Long, Float> = emptyMap()) {
-    val lineColor = MaterialTheme.colorScheme.primary
-    val fillTop = lineColor.copy(alpha = 0.22f)
-    val fillBottom = lineColor.copy(alpha = 0.0f)
-    val adherenceColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.18f)
-    val axisColor = MaterialTheme.colorScheme.onSurfaceVariant
+private fun StatsRow(entries: List<MoodEntry>, adherence: Float?) {
+    val locale = LocalConfiguration.current.locale
+    val avgMood = InsightsViewModel.averageMood(entries)
+    val avgSleep = InsightsViewModel.averageSleep(entries)
+    val streak = InsightsViewModel.streak(entries)
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        StatTile("Days logged", entries.size.toString(), Modifier.width(104.dp), icon = Icons.Filled.DateRange)
+        StatTile(
+            "Streak",
+            "$streak day${if (streak == 1) "" else "s"}",
+            Modifier.width(104.dp),
+            icon = Icons.Filled.Star,
+        )
+        StatTile(
+            "Avg mood",
+            String.format(locale, "%+.2f", avgMood),
+            Modifier.width(104.dp),
+            icon = Icons.Filled.Face,
+        )
+        StatTile(
+            "Avg sleep",
+            String.format(locale, "%.1f h", avgSleep),
+            Modifier.width(104.dp),
+            icon = Icons.Filled.Notifications,
+        )
+        adherence?.let {
+            StatTile(
+                "Med adherence",
+                String.format(locale, "%.0f%%", it * 100),
+                Modifier.width(104.dp),
+                icon = Icons.Filled.Check,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MoodTrendChart(entries: List<MoodEntry>, medications: List<Medication>, aggregate: Boolean) {
+    val locale = LocalConfiguration.current.locale
+    val accent = MoodPalette.accent(InsightsViewModel.averageMood(entries).roundToInt().coerceIn(-3, 3))
+    val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+    val surface = MaterialTheme.colorScheme.surface
+    val variant = MaterialTheme.colorScheme.onSurfaceVariant
     val first = entries.first()
     val last = entries.last()
+    val lanes = remember(entries, medications, aggregate) { buildMedLanes(entries, medications, aggregate) }
+    val shown = lanes.take(3)
+    val more = lanes.size - shown.size
+    val laneColors = listOf(
+        MaterialTheme.colorScheme.primary,
+        MaterialTheme.colorScheme.tertiary,
+        MaterialTheme.colorScheme.secondary,
+    )
 
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        shape = MaterialTheme.shapes.extraLarge,
-    ) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Column {
-                    Text("Mood trend", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                    Text("−3 depressed to +3 elevated", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                if (adherenceByDate.isNotEmpty()) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(8.dp).background(MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f), RoundedCornerShape(2.dp)))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Adherence", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
-
-            Canvas(
-                modifier = Modifier.fillMaxWidth().height(200.dp).padding(top = 4.dp),
-            ) {
-                val left = 8f
+    SectionCard(title = "Mood trend") {
+        Text(
+            "−3 depressed to +3 elevated",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(8.dp))
+        Box(Modifier.fillMaxWidth().height(200.dp)) {
+            Canvas(Modifier.fillMaxSize()) {
+                val left = 20f
                 val right = 8f
                 val top = 12f
-                val bottom = 8f
+                val laneH = 10.dp.toPx()
+                val laneGap = 6.dp.toPx()
+                val stripPad = 8.dp.toPx()
+                val stripH = if (shown.isEmpty()) 0f else stripPad + shown.size * (laneH + laneGap)
+                val bottom = 8.dp.toPx() + stripH
                 val plotW = size.width - left - right
                 val plotH = size.height - top - bottom
+                val denom = (entries.size - 1).coerceAtLeast(1)
                 fun yOf(mood: Int): Float = top + plotH * (1f - (mood + 3) / 6f)
                 fun yOfF(mood: Float): Float = top + plotH * (1f - (mood + 3f) / 6f)
+                fun xOf(i: Int): Float = left + i * plotW / denom
 
                 listOf(-3, 0, 3).forEach { m ->
-                    val y = yOf(m)
-                    drawLine(axisColor.copy(alpha = 0.14f), Offset(left, y), Offset(size.width - right, y), 1f)
-                }
-                drawLine(axisColor.copy(alpha = 0.35f), Offset(left, yOf(0)), Offset(size.width - right, yOf(0)), 1.5f)
-
-                if (adherenceByDate.isNotEmpty() && entries.isNotEmpty()) {
-                    val slotW = plotW / entries.size
-                    entries.forEachIndexed { i, e ->
-                        val a = adherenceByDate[e.date] ?: 0f
-                        if (a > 0f) {
-                            val barH = plotH * 0.16f * a
-                            val x = if (entries.size == 1) left + plotW / 2f - slotW / 4f else left + i * slotW + slotW * 0.15f
-                            drawRoundRect(
-                                color = adherenceColor,
-                                topLeft = Offset(x, size.height - bottom - barH),
-                                size = Size((slotW * 0.7f).coerceAtLeast(3f), barH),
-                                cornerRadius = CornerRadius(3f, 3f),
-                            )
-                        }
-                    }
+                    drawLine(gridColor, Offset(left, yOf(m)), Offset(size.width - right, yOf(m)), 1f)
                 }
 
                 if (entries.size == 1) {
-                    drawCircle(lineColor, 6f, Offset(left + plotW / 2f, yOf(entries[0].mood)))
+                    drawCircle(accent, 6f, Offset(left + plotW / 2f, yOf(entries[0].mood)))
                 } else {
                     val path = Path()
                     val fill = Path()
                     entries.forEachIndexed { i, e ->
-                        val x = left + i * plotW / (entries.size - 1)
+                        val x = xOf(i)
                         val y = yOfF(e.mood.toFloat())
                         if (i == 0) {
                             path.moveTo(x, y)
@@ -236,143 +297,228 @@ private fun MoodChart(entries: List<MoodEntry>, adherenceByDate: Map<Long, Float
                     val lastX = left + plotW
                     fill.lineTo(lastX, size.height - bottom)
                     fill.close()
-                    drawPath(fill, Brush.verticalGradient(listOf(fillTop, fillBottom), startY = top, endY = size.height - bottom))
-                    drawPath(path, lineColor, style = Stroke(width = 3.5f, cap = StrokeCap.Round))
+                    drawPath(
+                        fill,
+                        Brush.verticalGradient(
+                            listOf(accent.copy(alpha = 0.15f), accent.copy(alpha = 0f)),
+                            startY = top,
+                            endY = size.height - bottom,
+                        ),
+                    )
+                    drawPath(path, accent, style = Stroke(width = 4f, cap = StrokeCap.Round))
                     if (entries.size <= 45) {
                         entries.forEachIndexed { i, e ->
-                            val x = left + i * plotW / (entries.size - 1)
+                            val x = xOf(i)
                             val y = yOfF(e.mood.toFloat())
-                            drawCircle(Color.White.copy(alpha = 0.9f), 4.5f, Offset(x, y))
-                            drawCircle(lineColor, 3.2f, Offset(x, y))
+                            drawCircle(surface, 4.5f, Offset(x, y))
+                            drawCircle(accent, 3.2f, Offset(x, y))
+                        }
+                    }
+                }
+
+                if (shown.isNotEmpty()) {
+                    val laneTop = top + plotH + 8f
+                    shown.forEachIndexed { li, lane ->
+                        val y = laneTop + li * (laneH + laneGap)
+                        lane.runs.forEach { (a, b) ->
+                            val xa = xOf(a)
+                            val xb = xOf(b)
+                            drawRoundRect(
+                                color = laneColors[li],
+                                topLeft = Offset(xa, y),
+                                size = Size(maxOf(xb - xa, laneH), laneH),
+                                cornerRadius = CornerRadius(laneH / 2f, laneH / 2f),
+                            )
                         }
                     }
                 }
             }
-
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(
-                    text = LocalDate.ofEpochDay(first.date).format(DateTimeFormatter.ofPattern("d MMM", LocalConfiguration.current.locale)),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = LocalDate.ofEpochDay(last.date).format(DateTimeFormatter.ofPattern("d MMM", LocalConfiguration.current.locale)),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            Text("+3", style = MaterialTheme.typography.labelSmall, color = variant, modifier = Modifier.align(Alignment.TopStart))
+            Text("0", style = MaterialTheme.typography.labelSmall, color = variant, modifier = Modifier.align(Alignment.CenterStart))
+            Text("−3", style = MaterialTheme.typography.labelSmall, color = variant, modifier = Modifier.align(Alignment.BottomStart))
+        }
+        if (shown.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                shown.forEachIndexed { i, lane ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(8.dp).clip(CircleShape).background(laneColors[i]))
+                        Spacer(Modifier.width(4.dp))
+                        Text(lane.name, style = MaterialTheme.typography.labelSmall, color = variant, maxLines = 1)
+                    }
+                }
+                if (more > 0) {
+                    Text("+$more more", style = MaterialTheme.typography.labelSmall, color = variant)
+                }
             }
+            Spacer(Modifier.height(2.dp))
+        }
+        Spacer(Modifier.height(4.dp))
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(first.date.asShortDate(locale), style = MaterialTheme.typography.bodySmall, color = variant)
+            Text(last.date.asShortDate(locale), style = MaterialTheme.typography.bodySmall, color = variant)
         }
     }
 }
 
-@Composable
-private fun SleepChart(entries: List<MoodEntry>) {
-    val barColor = MaterialTheme.colorScheme.secondary
-    val axisColor = MaterialTheme.colorScheme.onSurfaceVariant
-    val first = entries.first()
-    val last = entries.last()
+private data class MedLane(val name: String, val runs: List<Pair<Int, Int>>)
 
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        shape = MaterialTheme.shapes.extraLarge,
-    ) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Column {
-                Text("Sleep", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                Text("Hours per night · 7h reference", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+/** Contiguous index ranges in [entries] where each medication was in use ([Medication.isExpectedOn]). */
+private fun buildMedLanes(entries: List<MoodEntry>, medications: List<Medication>, aggregate: Boolean): List<MedLane> {
+    if (entries.isEmpty() || medications.isEmpty()) return emptyList()
+    fun inUse(m: Medication, e: MoodEntry): Boolean =
+        if (aggregate) (0L..6L).any { m.isExpectedOn(e.date + it) } else m.isExpectedOn(e.date)
+    return medications
+        .sortedBy { it.name.lowercase(Locale.getDefault()) }
+        .map { m ->
+            val runs = mutableListOf<Pair<Int, Int>>()
+            var start = -1
+            entries.forEachIndexed { i, e ->
+                if (inUse(m, e)) {
+                    if (start < 0) start = i
+                } else if (start >= 0) {
+                    runs.add(start to i - 1)
+                    start = -1
+                }
             }
-            Canvas(
-                modifier = Modifier.fillMaxWidth().height(140.dp).padding(top = 4.dp),
-            ) {
-                val left = 8f
-                val right = 8f
-                val top = 8f
-                val bottom = 8f
-                val plotW = size.width - left - right
-                val plotH = size.height - top - bottom
-                val maxSleep = 12f
-                fun yOf(hours: Float): Float = top + plotH * (1f - (hours / maxSleep).coerceIn(0f, 1f))
+            if (start >= 0) runs.add(start to entries.size - 1)
+            MedLane(m.name, runs)
+        }
+        .filter { it.runs.isNotEmpty() }
+}
 
-                drawLine(axisColor.copy(alpha = 0.20f), Offset(left, yOf(7f)), Offset(size.width - right, yOf(7f)), 1.5f)
+@Composable
+private fun AdherenceChart(entries: List<MoodEntry>, adherenceByDate: Map<Long, Float>) {
+    val locale = LocalConfiguration.current.locale
+    val today = LocalDate.now().toEpochDay()
+    val primary = MaterialTheme.colorScheme.primary
+    val secondary = MaterialTheme.colorScheme.secondary
+    val variant = MaterialTheme.colorScheme.onSurfaceVariant
 
-                val slotW = plotW / entries.size
-                val barWidth = (slotW * 0.62f).coerceAtMost(28f).coerceAtLeast(2f)
-                entries.forEachIndexed { i, e ->
-                    val x = left + i * slotW + (slotW - barWidth) / 2f
-                    val y = yOf(e.sleepHours)
-                    val h = (size.height - bottom - y).coerceAtLeast(0f)
+    SectionCard(title = "Medication adherence") {
+        Text(
+            "Daily dose coverage · full bar = all expected doses taken",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(8.dp))
+        Canvas(Modifier.fillMaxWidth().height(96.dp)) {
+            val bottom = 4f
+            val plotH = size.height - bottom
+            val slotW = size.width / entries.size
+            entries.forEachIndexed { i, e ->
+                val a = adherenceByDate[e.date] ?: 0f
+                if (a > 0f) {
+                    val barH = (plotH * 0.85f * a).coerceAtLeast(4f)
+                    val bw = (slotW * 0.5f).coerceAtMost(20f).coerceAtLeast(3f)
+                    val x = i * slotW + (slotW - bw) / 2f
                     drawRoundRect(
-                        color = barColor.copy(alpha = 0.75f),
-                        topLeft = Offset(x, y),
-                        size = Size(barWidth, h),
-                        cornerRadius = CornerRadius(6f, 6f),
+                        color = if (a >= 1f) primary else secondary,
+                        topLeft = Offset(x, size.height - bottom - barH),
+                        size = Size(bw, barH),
+                        cornerRadius = CornerRadius(bw / 2f, bw / 2f),
                     )
                 }
             }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(LocalDate.ofEpochDay(first.date).format(DateTimeFormatter.ofPattern("d MMM", LocalConfiguration.current.locale)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(LocalDate.ofEpochDay(last.date).format(DateTimeFormatter.ofPattern("d MMM", LocalConfiguration.current.locale)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(Modifier.fillMaxWidth()) {
+            entries.forEach { e ->
+                val isToday = e.date == today
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        LocalDate.ofEpochDay(e.date)
+                            .dayOfWeek
+                            .getDisplayName(TextStyle.SHORT, locale)
+                            .take(1)
+                            .uppercase(locale),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isToday) primary else variant,
+                        fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun StatsCard(entries: List<MoodEntry>, adherence: Float? = null) {
-    val avgMood = InsightsViewModel.averageMood(entries)
-    val avgSleep = InsightsViewModel.averageSleep(entries)
+private fun SleepChart(entries: List<MoodEntry>, hcOverrides: Map<Long, Float>? = null) {
+    val locale = LocalConfiguration.current.locale
+    val barColor = MaterialTheme.colorScheme.secondary
+    val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+    val variant = MaterialTheme.colorScheme.onSurfaceVariant
+    val first = entries.first()
+    val last = entries.last()
+
+    SectionCard(title = "Sleep") {
+        Text(
+            if (hcOverrides != null) "Hours per night · 7h reference · device data where available" else "Hours per night · 7h reference",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(8.dp))
+        Canvas(Modifier.fillMaxWidth().height(140.dp)) {
+            val left = 8f
+            val right = 8f
+            val top = 8f
+            val bottom = 8f
+            val plotW = size.width - left - right
+            val plotH = size.height - top - bottom
+            val maxSleep = 12f
+            fun yOf(hours: Float): Float = top + plotH * (1f - (hours / maxSleep).coerceIn(0f, 1f))
+
+            drawLine(gridColor, Offset(left, yOf(7f)), Offset(size.width - right, yOf(7f)), 1f)
+
+            val slotW = plotW / entries.size
+            val barWidth = (slotW * 0.62f).coerceAtMost(28f).coerceAtLeast(2f)
+            entries.forEachIndexed { i, e ->
+                val hours = hcOverrides?.get(e.date) ?: e.sleepHours
+                val x = left + i * slotW + (slotW - barWidth) / 2f
+                val y = yOf(hours)
+                val h = (size.height - bottom - y).coerceAtLeast(0f)
+                drawRoundRect(
+                    color = barColor.copy(alpha = if (hcOverrides?.containsKey(e.date) == true) 1f else 0.75f),
+                    topLeft = Offset(x, y),
+                    size = Size(barWidth, h),
+                    cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f),
+                )
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(first.date.asShortDate(locale), style = MaterialTheme.typography.bodySmall, color = variant)
+            Text(last.date.asShortDate(locale), style = MaterialTheme.typography.bodySmall, color = variant)
+        }
+    }
+}
+
+@Composable
+private fun HighlightsCard(entries: List<MoodEntry>) {
     val best = entries.maxByOrNull { it.mood }
     val worst = entries.minByOrNull { it.mood }
-    val streak = InsightsViewModel.streak(entries)
+    if (best == null && worst == null) return
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        shape = MaterialTheme.shapes.extraLarge,
-    ) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text("Summary", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    StatTile("Days logged", entries.size.toString(), Modifier.weight(1f))
-                    StatTile("Streak", "$streak day${if (streak == 1) "" else "s"}", Modifier.weight(1f))
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    StatTile("Avg mood", String.format(LocalConfiguration.current.locale, "%+.2f", avgMood), Modifier.weight(1f))
-                    StatTile("Avg sleep", String.format(LocalConfiguration.current.locale, "%.1f h", avgSleep), Modifier.weight(1f))
-                }
-                adherence?.let {
-                    StatTile("Med adherence", String.format(LocalConfiguration.current.locale, "%.0f%%", it * 100), Modifier.fillMaxWidth())
-                }
-            }
-
-            if (best != null || worst != null) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    best?.let {
-                        val date = LocalDate.ofEpochDay(it.date).format(DateTimeFormatter.ofPattern("d MMM", LocalConfiguration.current.locale))
-                        HighlightRow("Best day", "${MoodEntry.MOOD_LABELS[it.mood]} · $date", MaterialTheme.colorScheme.primary)
-                    }
-                    worst?.let {
-                        val date = LocalDate.ofEpochDay(it.date).format(DateTimeFormatter.ofPattern("d MMM", LocalConfiguration.current.locale))
-                        HighlightRow("Hardest day", "${MoodEntry.MOOD_LABELS[it.mood]} · $date", MaterialTheme.colorScheme.tertiary)
-                    }
-                }
-            }
+    SectionCard(title = "Highlights") {
+        val locale = LocalConfiguration.current.locale
+        best?.let {
+            HighlightRow(
+                "Best day",
+                "${MoodEntry.MOOD_LABELS[it.mood]} · ${it.date.asShortDate(locale)}",
+                MaterialTheme.colorScheme.primary,
+            )
         }
-    }
-}
-
-@Composable
-private fun StatTile(label: String, value: String, modifier: Modifier = Modifier) {
-    Surface(
-        modifier = modifier,
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
-    ) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        worst?.let {
+            if (best != null) RowDivider()
+            HighlightRow(
+                "Hardest day",
+                "${MoodEntry.MOOD_LABELS[it.mood]} · ${it.date.asShortDate(locale)}",
+                MaterialTheme.colorScheme.tertiary,
+            )
         }
     }
 }
@@ -385,57 +531,112 @@ private fun HighlightRow(label: String, value: String, accent: Color) {
     }
 }
 
+private fun Long.asShortDate(locale: Locale): String =
+    LocalDate.ofEpochDay(this).format(DateTimeFormatter.ofPattern("d MMM", locale))
 
 @Composable
 private fun CorrelationsCard(tagCorr: List<Correlation>, warnCorr: List<Correlation>) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        shape = MaterialTheme.shapes.extraLarge,
-    ) {
-        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Correlations", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+    val maxAbs = (tagCorr + warnCorr).maxOfOrNull { abs(it.delta) } ?: 0f
+    val locale = LocalConfiguration.current.locale
+
+    if (tagCorr.isEmpty() && warnCorr.isEmpty()) {
+        SectionCard(title = "Tag correlations") {
+            Text(
+                "Add tags/warnings and log a few days to see correlations.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        return
+    }
+
+    if (tagCorr.isNotEmpty()) {
+        SectionCard(title = "Tag correlations") {
+            Text(
+                "Average mood difference vs days without it. Not proof of cause.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(8.dp))
+            tagCorr.take(5).forEachIndexed { i, c ->
+                if (i > 0) RowDivider()
+                CorrelationItem(c, "tag", maxAbs, locale)
+            }
+        }
+    }
+
+    if (warnCorr.isNotEmpty()) {
+        if (tagCorr.isNotEmpty()) Spacer(Modifier.height(SectionGap))
+        SectionCard(title = "Warning correlations") {
+            warnCorr.take(5).forEachIndexed { i, c ->
+                if (i > 0) RowDivider()
+                CorrelationItem(c, "warning", maxAbs, locale)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CorrelationItem(c: Correlation, kind: String, maxAbs: Float, locale: Locale) {
+    val positive = c.delta >= 0
+    val deltaColor = if (positive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+    val fraction = if (maxAbs > 0f) (abs(c.delta) / maxAbs).coerceIn(0.05f, 1f) else 0f
+
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(c.name, style = MaterialTheme.typography.bodyMedium)
                 Text(
-                    "Average mood difference vs days without it. Not proof of cause.",
-                    style = MaterialTheme.typography.bodySmall,
+                    buildString {
+                        append("$kind · ${c.withCount} vs ${c.withoutCount} days")
+                        c.avgAmount?.let { append(String.format(locale, " · avg %.1f %s", it, c.unit)) }
+                    },
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            if (tagCorr.isEmpty() && warnCorr.isEmpty()) {
-                Text("Add tags/warnings and log a few days to see correlations.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            tagCorr.take(5).forEach { CorrelationRow(it, "tag") }
-            warnCorr.take(5).forEach { CorrelationRow(it, "warning") }
+            Text(
+                text = String.format(locale, "%+.2f", c.delta),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                color = deltaColor,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+        ) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .width(2.dp)
+                    .fillMaxHeight()
+                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)),
+            )
+            Box(
+                modifier = Modifier
+                    .align(if (positive) Alignment.CenterStart else Alignment.CenterEnd)
+                    .fillMaxHeight()
+                    .width((fraction * 50).dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(deltaColor),
+            )
         }
     }
 }
 
 @Composable
-private fun CorrelationRow(c: Correlation, kind: String) {
-    val sign = if (c.delta >= 0) "+" else ""
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Column(Modifier.weight(1f)) {
-            Text(c.name, style = MaterialTheme.typography.bodyMedium)
-            Text("$kind · ${c.withCount} vs ${c.withoutCount} days", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Text(
-            text = String.format(LocalConfiguration.current.locale, "%s%.2f", sign, c.delta),
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Medium,
-            color = if (c.delta >= 0) Color(0xFF2E7D32) else Color(0xFFC62828),
-        )
-    }
-}
-
-@Composable
-private fun ExportRow(entries: List<MoodEntry>, context: android.content.Context) {
+private fun ExportCard(entries: List<MoodEntry>, context: android.content.Context) {
     val scope = rememberCoroutineScope()
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        FilledTonalButton(
+
+    SectionCard(title = "Export") {
+        SettingRow(
+            icon = Icons.Filled.Share,
+            title = "CSV",
+            subtitle = "Spreadsheet-friendly data",
             onClick = {
                 scope.launch(Dispatchers.IO) {
                     try {
@@ -447,10 +648,12 @@ private fun ExportRow(entries: List<MoodEntry>, context: android.content.Context
                     }
                 }
             },
-            modifier = Modifier.weight(1f).height(48.dp),
-            shape = MaterialTheme.shapes.large,
-        ) { Text("Export CSV") }
-        FilledTonalButton(
+        )
+        RowDivider()
+        SettingRow(
+            icon = Icons.Filled.Create,
+            title = "PDF",
+            subtitle = "Formatted report",
             onClick = {
                 scope.launch(Dispatchers.IO) {
                     try {
@@ -462,8 +665,6 @@ private fun ExportRow(entries: List<MoodEntry>, context: android.content.Context
                     }
                 }
             },
-            modifier = Modifier.weight(1f).height(48.dp),
-            shape = MaterialTheme.shapes.large,
-        ) { Text("Export PDF") }
+        )
     }
 }

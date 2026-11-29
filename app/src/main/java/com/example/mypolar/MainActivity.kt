@@ -5,10 +5,11 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.Crossfade
+import androidx.core.view.WindowCompat
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.visible
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.DateRange
@@ -36,21 +37,36 @@ import com.example.mypolar.ui.safety.SafetyScreen
 import com.example.mypolar.ui.theme.MyPolarTheme
 import com.example.mypolar.ui.timeline.TimelineScreen
 import com.example.mypolar.ui.today.TodayScreen
+import com.example.mypolar.reminders.HealthSyncWorker
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+        }
+        // Keep the Health Connect pull alive even if the user never opens Manage.
+        HealthSyncWorker.ensureDailySchedule(this)
         setContent {
-            MyPolarTheme {
-                MyPolarRoot()
+            val prefs = remember { getSharedPreferences("mypolar_prefs", Context.MODE_PRIVATE) }
+            var dynamicColor by remember { mutableStateOf(prefs.getBoolean("dynamic_color", false)) }
+            MyPolarTheme(dynamicColor = dynamicColor) {
+                MyPolarRoot(
+                    dynamicColor = dynamicColor,
+                    onDynamicColorChange = { value ->
+                        prefs.edit().putBoolean("dynamic_color", value).apply()
+                        dynamicColor = value
+                    }
+                )
             }
         }
     }
 }
 
 @Composable
-private fun MyPolarRoot() {
+private fun MyPolarRoot(dynamicColor: Boolean, onDynamicColorChange: (Boolean) -> Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("mypolar_prefs", Context.MODE_PRIVATE) }
     var onboarded by remember { mutableStateOf(prefs.getBoolean("onboarding_done", false)) }
@@ -61,12 +77,12 @@ private fun MyPolarRoot() {
             onboarded = true
         })
     } else {
-        MyPolarApp()
+        MyPolarApp(dynamicColor, onDynamicColorChange)
     }
 }
 
 @Composable
-fun MyPolarApp() {
+fun MyPolarApp(dynamicColor: Boolean, onDynamicColorChange: (Boolean) -> Unit) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
 
     Scaffold(
@@ -104,22 +120,24 @@ fun MyPolarApp() {
                     label = { Text("Manage") },
                 )
             }
-        },
+        }
     ) { innerPadding ->
+        // All tabs stay composed (visibility-gated) so switching is instant and
+        // scroll positions survive.
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            Crossfade(targetState = selectedTab, label = "tab") { tab ->
-                when (tab) {
-                    0 -> TodayScreen()
-                    1 -> TimelineScreen()
-                    2 -> InsightsScreen()
-                    3 -> SafetyScreen()
-                    else -> ManageScreen()
-                }
-            }
+            TodayScreen(modifier = Modifier.fillMaxSize().visible(selectedTab == 0))
+            TimelineScreen(modifier = Modifier.fillMaxSize().visible(selectedTab == 1))
+            InsightsScreen(modifier = Modifier.fillMaxSize().visible(selectedTab == 2))
+            SafetyScreen(modifier = Modifier.fillMaxSize().visible(selectedTab == 3))
+            ManageScreen(
+                dynamicColor = dynamicColor,
+                onDynamicColorChange = onDynamicColorChange,
+                modifier = Modifier.fillMaxSize().visible(selectedTab == 4),
+            )
         }
     }
 }
