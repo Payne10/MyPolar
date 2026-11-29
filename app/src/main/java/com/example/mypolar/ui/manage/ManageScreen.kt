@@ -6,8 +6,8 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -33,8 +33,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
@@ -299,7 +298,6 @@ private fun MedicationDialog(
     var hour by remember(med?.id) { mutableStateOf((med?.reminderMinutes ?: 480) / 60) }
     var minute by remember(med?.id) { mutableStateOf((med?.reminderMinutes ?: 480) % 60) }
     var showStop by remember { mutableStateOf(false) }
-    var nameFocused by remember { mutableStateOf(false) }
 
     fun current() = (med ?: Medication(name = "")).copy(
         name = name.trim(),
@@ -317,27 +315,25 @@ private fun MedicationDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Box {
-                    OutlinedTextField(
-                        value = name,
-                        onValueChange = { name = it },
-                        label = { Text("Name") },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .onFocusChanged { nameFocused = it.isFocused },
-                    )
-                    val suggestions = remember(name) {
-                        val q = name.trim()
-                        if (q.isEmpty()) emptyList()
-                        else DRUG_CATALOG.filter { it.contains(q, ignoreCase = true) && !it.equals(q, ignoreCase = true) }.take(8)
-                    }
-                    DropdownMenu(
-                        expanded = nameFocused && suggestions.isNotEmpty(),
-                        onDismissRequest = {},
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                val suggestions = remember(name) {
+                    val q = name.trim()
+                    if (q.isEmpty()) emptyList()
+                    else DRUG_CATALOG.filter { it.contains(q, ignoreCase = true) && !it.equals(q, ignoreCase = true) }.take(8)
+                }
+                if (suggestions.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         suggestions.forEach { s ->
-                            DropdownMenuItem(text = { Text(s) }, onClick = { name = s })
+                            AssistChip(onClick = { name = s }, label = { Text(s) })
                         }
                     }
                 }
