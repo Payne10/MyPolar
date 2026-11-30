@@ -52,13 +52,19 @@ class MainActivity : ComponentActivity() {
         setContent {
             val prefs = remember { getSharedPreferences("mypolar_prefs", Context.MODE_PRIVATE) }
             var dynamicColor by remember { mutableStateOf(prefs.getBoolean("dynamic_color", false)) }
+            var showSteps by remember { mutableStateOf(prefs.getBoolean("show_steps", true)) }
             MyPolarTheme(dynamicColor = dynamicColor) {
                 MyPolarRoot(
                     dynamicColor = dynamicColor,
                     onDynamicColorChange = { value ->
                         prefs.edit().putBoolean("dynamic_color", value).apply()
                         dynamicColor = value
-                    }
+                    },
+                    showSteps = showSteps,
+                    onShowStepsChange = { value ->
+                        prefs.edit().putBoolean("show_steps", value).apply()
+                        showSteps = value
+                    },
                 )
             }
         }
@@ -66,7 +72,12 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun MyPolarRoot(dynamicColor: Boolean, onDynamicColorChange: (Boolean) -> Unit) {
+private fun MyPolarRoot(
+    dynamicColor: Boolean,
+    onDynamicColorChange: (Boolean) -> Unit,
+    showSteps: Boolean,
+    onShowStepsChange: (Boolean) -> Unit,
+) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("mypolar_prefs", Context.MODE_PRIVATE) }
     var onboarded by remember { mutableStateOf(prefs.getBoolean("onboarding_done", false)) }
@@ -77,12 +88,17 @@ private fun MyPolarRoot(dynamicColor: Boolean, onDynamicColorChange: (Boolean) -
             onboarded = true
         })
     } else {
-        MyPolarApp(dynamicColor, onDynamicColorChange)
+        MyPolarApp(dynamicColor, onDynamicColorChange, showSteps, onShowStepsChange)
     }
 }
 
 @Composable
-fun MyPolarApp(dynamicColor: Boolean, onDynamicColorChange: (Boolean) -> Unit) {
+fun MyPolarApp(
+    dynamicColor: Boolean,
+    onDynamicColorChange: (Boolean) -> Unit,
+    showSteps: Boolean,
+    onShowStepsChange: (Boolean) -> Unit,
+) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
 
     Scaffold(
@@ -131,11 +147,13 @@ fun MyPolarApp(dynamicColor: Boolean, onDynamicColorChange: (Boolean) -> Unit) {
         ) {
             TodayScreen(modifier = Modifier.fillMaxSize().visible(selectedTab == 0))
             TimelineScreen(modifier = Modifier.fillMaxSize().visible(selectedTab == 1))
-            InsightsScreen(modifier = Modifier.fillMaxSize().visible(selectedTab == 2))
+            InsightsScreen(modifier = Modifier.fillMaxSize().visible(selectedTab == 2), showSteps = showSteps)
             SafetyScreen(modifier = Modifier.fillMaxSize().visible(selectedTab == 3))
             ManageScreen(
                 dynamicColor = dynamicColor,
                 onDynamicColorChange = onDynamicColorChange,
+                showSteps = showSteps,
+                onShowStepsChange = onShowStepsChange,
                 modifier = Modifier.fillMaxSize().visible(selectedTab == 4),
             )
         }

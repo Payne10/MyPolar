@@ -90,6 +90,8 @@ import androidx.health.connect.client.PermissionController
 fun ManageScreen(
     dynamicColor: Boolean,
     onDynamicColorChange: (Boolean) -> Unit,
+    showSteps: Boolean,
+    onShowStepsChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: ManageViewModel = viewModel(),
 ) {
@@ -120,6 +122,13 @@ fun ManageScreen(
                         onCheckedChange = onDynamicColorChange,
                         enabled = Build.VERSION.SDK_INT >= 31,
                     )
+                },
+            )
+            SettingRow(
+                title = "Show steps in Insights",
+                subtitle = "Daily step chart from Health Connect",
+                trailing = {
+                    Switch(checked = showSteps, onCheckedChange = onShowStepsChange)
                 },
             )
         }

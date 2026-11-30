@@ -73,12 +73,14 @@ import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun InsightsScreen(
     modifier: Modifier = Modifier,
+    showSteps: Boolean = true,
     viewModel: InsightsViewModel = viewModel(),
 ) {
     val entries by viewModel.entries.collectAsState(initial = emptyList())
@@ -110,6 +112,17 @@ fun InsightsScreen(
     val cycle = remember(entries) { CycleEstimator.estimate(entries) }
     val hcSleep = remember(healthMetrics) {
         healthMetrics.filter { it.sleepMinutes != null }.associate { it.date to it.sleepMinutes!! / 60f }
+    }
+    val stepsByDate = remember(chartEntries, healthMetrics, aggregate) {
+        if (aggregate) {
+            val byWeek = healthMetrics.filter { it.steps != null }
+                .groupBy { it.date / 7 }
+                .mapValues { (_, g) -> g.mapNotNull { it.steps!!.toFloat() }.average() }
+            chartEntries.mapNotNull { e -> byWeek[e.date / 7]?.let { w -> e.date to w.toFloat() } }
+                .toMap()
+        } else {
+            healthMetrics.filter { it.steps != null }.associate { it.date to it.steps!!.toFloat() }
+        }
     }
 
     ScreenScaffold(
@@ -176,6 +189,11 @@ fun InsightsScreen(
 
             Spacer(Modifier.height(SectionGap))
             SleepChart(entries = chartEntries, hcOverrides = if (aggregate) null else hcSleep.ifEmpty { null })
+
+            if (showSteps && stepsByDate.isNotEmpty()) {
+                Spacer(Modifier.height(SectionGap))
+                StepsChart(entries = chartEntries, stepsByDate = stepsByDate, aggregate = aggregate)
+            }
 
             HighlightsCard(entries = filtered)
 
@@ -483,6 +501,60 @@ private fun SleepChart(entries: List<MoodEntry>, hcOverrides: Map<Long, Float>? 
                 val h = (size.height - bottom - y).coerceAtLeast(0f)
                 drawRoundRect(
                     color = barColor.copy(alpha = if (hcOverrides?.containsKey(e.date) == true) 1f else 0.75f),
+                    topLeft = Offset(x, y),
+                    size = Size(barWidth, h),
+                    cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f),
+                )
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(first.date.asShortDate(locale), style = MaterialTheme.typography.bodySmall, color = variant)
+            Text(last.date.asShortDate(locale), style = MaterialTheme.typography.bodySmall, color = variant)
+        }
+    }
+}
+
+@Composable
+private fun StepsChart(entries: List<MoodEntry>, stepsByDate: Map<Long, Float>, aggregate: Boolean) {
+    val locale = LocalConfiguration.current.locale
+    val barColor = MaterialTheme.colorScheme.tertiary
+    val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+    val variant = MaterialTheme.colorScheme.onSurfaceVariant
+    val first = entries.first()
+    val last = entries.last()
+    val maxValue = stepsByDate.values.maxOrNull() ?: return
+    val maxSteps = (ceil(maxValue / 5000f) * 5000f).coerceAtLeast(5000f)
+
+    SectionCard(title = "Steps") {
+        Text(
+            if (aggregate) "Weekly average · device data" else "Per day · 10k reference · device data",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(8.dp))
+        Canvas(Modifier.fillMaxWidth().height(140.dp)) {
+            val left = 8f
+            val right = 8f
+            val top = 8f
+            val bottom = 8f
+            val plotW = size.width - left - right
+            val plotH = size.height - top - bottom
+            fun yOf(steps: Float): Float = top + plotH * (1f - (steps / maxSteps).coerceIn(0f, 1f))
+
+            if (10_000f < maxSteps) {
+                drawLine(gridColor, Offset(left, yOf(10_000f)), Offset(size.width - right, yOf(10_000f)), 1f)
+            }
+
+            val slotW = plotW / entries.size
+            val barWidth = (slotW * 0.62f).coerceAtMost(28f).coerceAtLeast(2f)
+            entries.forEachIndexed { i, e ->
+                val steps = stepsByDate[e.date] ?: return@forEachIndexed
+                val x = left + i * slotW + (slotW - barWidth) / 2f
+                val y = yOf(steps)
+                val h = (size.height - bottom - y).coerceAtLeast(0f)
+                drawRoundRect(
+                    color = barColor,
                     topLeft = Offset(x, y),
                     size = Size(barWidth, h),
                     cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f),
