@@ -46,6 +46,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -295,16 +297,15 @@ private fun MedicationDialog(
     var dose by remember(med?.id) { mutableStateOf(med?.dose.orEmpty()) }
     var schedule by remember(med?.id) { mutableStateOf(med?.schedule.orEmpty()) }
     var reminderOn by remember(med?.id) { mutableStateOf(med?.reminderEnabled ?: false) }
-    var hour by remember(med?.id) { mutableStateOf((med?.reminderMinutes ?: 480) / 60) }
-    var minute by remember(med?.id) { mutableStateOf((med?.reminderMinutes ?: 480) % 60) }
-    var showStop by remember { mutableStateOf(false) }
+    var reminderMin by remember(med?.id) { mutableStateOf(med?.reminderMinutes ?: 480) }
 
+    var showStop by remember { mutableStateOf(false) }
+    var showTimePicker by remember { mutableStateOf(false) }
     fun current() = (med ?: Medication(name = "")).copy(
         name = name.trim(),
         dose = dose.trim(),
         schedule = schedule.trim(),
-        reminderEnabled = reminderOn,
-        reminderMinutes = if (reminderOn) hour * 60 + minute else null,
+        reminderMinutes = if (reminderOn) reminderMin else null,
     )
 
     AlertDialog(
@@ -366,10 +367,8 @@ private fun MedicationDialog(
                     )
                 }
                 if (reminderOn) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        TimeField("h", hour, 0, 23) { hour = it; if (med != null) vm.updateMedication(current()) }
-                        Text(":", style = MaterialTheme.typography.titleMedium)
-                        TimeField("m", minute, 0, 59) { minute = it; if (med != null) vm.updateMedication(current()) }
+                    Button(onClick = { showTimePicker = true }) {
+                        Text(formatClock(reminderMin))
                     }
                 }
                 if (med != null) {
@@ -395,6 +394,17 @@ private fun MedicationDialog(
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 
+    if (showTimePicker) {
+        TimePickerDialog(
+            initialMinutes = reminderMin,
+            onPick = { m ->
+                reminderMin = m
+                if (med != null) vm.updateMedication(current())
+                showTimePicker = false
+            },
+            onDismiss = { showTimePicker = false },
+        )
+    }
     if (showStop) {
         AlertDialog(
             onDismissRequest = { showStop = false },
@@ -412,16 +422,28 @@ private fun MedicationDialog(
 }
 
 @Composable
-private fun TimeField(label: String, value: Int, min: Int, max: Int, onValueChange: (Int) -> Unit) {
-    OutlinedTextField(
-        value = value.toString(),
-        onValueChange = { s -> onValueChange((s.filter(Char::isDigit).toIntOrNull() ?: 0).coerceIn(min, max)) },
-        label = { Text(label) },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        modifier = Modifier.size(width = 90.dp, height = 56.dp),
-        singleLine = true,
+private fun TimePickerDialog(
+    initialMinutes: Int,
+    onPick: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val state = rememberTimePickerState(
+        initialHour = initialMinutes / 60,
+        initialMinute = initialMinutes % 60,
+        is24Hour = true,
+    )
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Reminder time") },
+        text = { TimePicker(state = state) },
+        confirmButton = {
+            TextButton(onClick = { onPick(state.hour * 60 + state.minute) }) { Text("OK") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
+
+private fun formatClock(minutes: Int) = "%02d:%02d".format(minutes / 60, minutes % 60)
 
 @Composable
 private fun WarningSignDialog(vm: ManageViewModel, onDismiss: () -> Unit) {
@@ -763,8 +785,7 @@ private fun RemindersSection(settings: ReminderSettings?, vm: ManageViewModel) {
     }
     val enabled = settings?.dailyLogEnabled ?: false
     val minutes = settings?.dailyLogMinutes ?: 21 * 60
-    var hour by remember(settings?.dailyLogMinutes) { mutableStateOf(minutes / 60) }
-    var minute by remember(settings?.dailyLogMinutes) { mutableStateOf(minutes % 60) }
+    var showTimePicker by remember { mutableStateOf(false) }
 
     SectionCard(title = "Reminders", icon = Icons.Filled.Notifications) {
         SettingRow(
@@ -774,7 +795,7 @@ private fun RemindersSection(settings: ReminderSettings?, vm: ManageViewModel) {
                 Switch(
                     checked = enabled,
                     onCheckedChange = { on ->
-                        vm.setDailyLogReminder(on, hour * 60 + minute)
+                        vm.setDailyLogReminder(on, minutes)
                         if (on) requestNotificationPermission()
                     },
                 )
@@ -782,12 +803,7 @@ private fun RemindersSection(settings: ReminderSettings?, vm: ManageViewModel) {
         )
         if (enabled) {
             Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                TimeField("h", hour, 0, 23) { hour = it }
-                Text(":", style = MaterialTheme.typography.titleMedium)
-                TimeField("m", minute, 0, 59) { minute = it }
-                Button(onClick = { vm.setDailyLogReminder(true, hour * 60 + minute) }) { Text("Set") }
-            }
+            Button(onClick = { showTimePicker = true }) { Text(formatClock(minutes)) }
         }
         Spacer(Modifier.height(8.dp))
         Text(
@@ -811,6 +827,17 @@ private fun RemindersSection(settings: ReminderSettings?, vm: ManageViewModel) {
                 }) { Text("Allow exact alarms") }
             }
         }
+    }
+
+    if (showTimePicker) {
+        TimePickerDialog(
+            initialMinutes = minutes,
+            onPick = { m ->
+                vm.setDailyLogReminder(true, m)
+                showTimePicker = false
+            },
+            onDismiss = { showTimePicker = false },
+        )
     }
 }
 
