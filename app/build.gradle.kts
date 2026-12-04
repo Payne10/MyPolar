@@ -15,7 +15,7 @@ val keystoreProps: Properties? = if (keystorePropsFile.exists()) {
 } else null
 
 android {
-    namespace = "com.example.mypolar"
+    namespace = "io.github.payne10.mypolar"
     compileSdk {
         // Compose 1.13 requires API 37.1+; AGP downloads the platform automatically.
         version = release(37) {
@@ -24,7 +24,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.example.mypolar"
+        applicationId = "io.github.payne10.mypolar"
         minSdk = 26
         targetSdk = 37
         versionCode = 4
@@ -99,7 +99,6 @@ dependencies {
 
     androidTestImplementation(libs.androidx.room.testing)
     testImplementation(libs.junit4)
-    implementation(libs.androidx.appcompat)
     implementation(libs.material)
 
     androidTestImplementation(libs.androidx.test.runner)
