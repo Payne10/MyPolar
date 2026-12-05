@@ -1,17 +1,41 @@
 package io.github.payne10.mypolar.theme
 
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
 /**
  * Shared mood accent colors, indexed by the -3..3 mood scale.
- * Indigo for low moods, teal for neutral, warm gold for high moods.
+ * Cool slate-blue for low moods, calm teal for neutral, warm amber for high moods.
+ * Each stop has a light- and dark-mode variant so accents stay legible on both.
  */
 object MoodPalette {
-    fun accent(mood: Int): Color = when {
-        mood <= -2 -> Color(0xFF5C6BC0)
-        mood == -1 -> Color(0xFF7E8CD8)
-        mood == 0 -> Color(0xFF2A9D8F)
-        mood == 1 -> Color(0xFFF4A261)
-        else -> Color(0xFFE9C46A)
-    }
+
+    // 0xAARRGGBB, ordered -3 .. +3.
+    private val light = intArrayOf(
+        0xFF5A6E92.toInt(), // -3
+        0xFF6B7FA6.toInt(), // -2
+        0xFF7C8FB8.toInt(), // -1
+        0xFF3E7C74.toInt(), //  0 (brand teal)
+        0xFFC08A45.toInt(), // +1
+        0xFFD49A50.toInt(), // +2
+        0xFFE0A458.toInt(), // +3
+    )
+
+    private val dark = intArrayOf(
+        0xFF8496BC.toInt(), // -3
+        0xFF8DA0C6.toInt(), // -2
+        0xFF93A5CE.toInt(), // -1
+        0xFF8FD0C5.toInt(), //  0 (brand teal)
+        0xFFE0AE68.toInt(), // +1
+        0xFFE8B872.toInt(), // +2
+        0xFFEFC484.toInt(), // +3
+    )
+
+    @Composable
+    fun accent(mood: Int): Color = Color(argb(mood, isSystemInDarkTheme()))
+
+    /** Non-composable variant for widgets and code outside composition. */
+    fun argb(mood: Int, isDark: Boolean): Int =
+        (if (isDark) dark else light)[(mood + 3).coerceIn(0, 6)]
 }

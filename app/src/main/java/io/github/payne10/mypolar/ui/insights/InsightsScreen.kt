@@ -221,38 +221,23 @@ private fun StatsRow(entries: List<MoodEntry>, adherence: Float?) {
     val avgSleep = InsightsViewModel.averageSleep(entries)
     val streak = InsightsViewModel.streak(entries)
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        StatTile("Days logged", entries.size.toString(), Modifier.width(104.dp), icon = Icons.Filled.DateRange)
-        StatTile(
-            "Streak",
-            "$streak day${if (streak == 1) "" else "s"}",
-            Modifier.width(104.dp),
-            icon = Icons.Filled.Star,
-        )
-        StatTile(
-            "Avg mood",
-            String.format(locale, "%+.2f", avgMood),
-            Modifier.width(104.dp),
-            icon = Icons.Filled.Face,
-        )
-        StatTile(
-            "Avg sleep",
-            String.format(locale, "%.1f h", avgSleep),
-            Modifier.width(104.dp),
-            icon = Icons.Filled.Notifications,
-        )
-        adherence?.let {
-            StatTile(
-                "Med adherence",
-                String.format(locale, "%.0f%%", it * 100),
-                Modifier.width(104.dp),
-                icon = Icons.Filled.Check,
-            )
+    val tiles = buildList {
+        add(Triple("Days logged", entries.size.toString(), Icons.Filled.DateRange))
+        add(Triple("Streak", "$streak day${if (streak == 1) "" else "s"}", Icons.Filled.Star))
+        add(Triple("Avg mood", String.format(locale, "%+.2f", avgMood), Icons.Filled.Face))
+        add(Triple("Avg sleep", String.format(locale, "%.1f h", avgSleep), Icons.Filled.Notifications))
+        adherence?.let { add(Triple("Med adherence", String.format(locale, "%.0f%%", it * 100), Icons.Filled.Check)) }
+    }
+
+    // Two-per-row grid: no horizontal scrolling, nothing clipped.
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        tiles.chunked(2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { (label, value, icon) ->
+                    StatTile(label, value, Modifier.weight(1f), icon = icon)
+                }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
         }
     }
 }

@@ -1,6 +1,5 @@
 package io.github.payne10.mypolar.ui.today
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Create
@@ -23,8 +21,6 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -41,8 +37,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -286,40 +280,24 @@ fun TodayScreen(
 @Composable
 private fun TodayHero(state: TodayUiState) {
     val accent = MoodPalette.accent(state.mood)
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)),
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surface,
         shape = MaterialTheme.shapes.extraLarge,
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(MaterialTheme.shapes.extraLarge)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(accent.copy(alpha = 0.22f), Color.Transparent)
-                    )
-                )
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Text(
                 text = if (state.hasEntry) "Today's check-in" else "How are you feeling?",
                 style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
             )
-            Surface(
-                shape = CircleShape,
-                color = accent.copy(alpha = 0.16f),
-            ) {
-                Text(
-                    text = MoodEntry.MOOD_LABELS[state.mood] ?: "",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = accent,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                )
-            }
-
+            Text(
+                text = MoodEntry.MOOD_LABELS[state.mood] ?: "",
+                style = MaterialTheme.typography.titleLarge,
+                color = accent,
+            )
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 HeroStat("Sleep", String.format(Locale.getDefault(), "%.1f h", state.sleepHours), Modifier.weight(1f))
                 HeroStat("Energy", MoodEntry.ENERGY_LABELS[state.energy - 1], Modifier.weight(1f))
@@ -334,11 +312,11 @@ private fun HeroStat(label: String, value: String, modifier: Modifier = Modifier
     Surface(
         modifier = modifier,
         shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(value, style = MaterialTheme.typography.titleSmall, maxLines = 1)
         }
     }
 }
@@ -355,16 +333,12 @@ private fun MetricSlider(
 ) {
     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(text = label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
-            Surface(shape = CircleShape, color = accent.copy(alpha = 0.12f)) {
-                Text(
-                    text = valueText,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = accent,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                )
-            }
+            Text(text = label, style = MaterialTheme.typography.titleSmall)
+            Text(
+                text = valueText,
+                style = MaterialTheme.typography.labelLarge,
+                color = accent,
+            )
         }
         Slider(
             value = value,
@@ -376,7 +350,7 @@ private fun MetricSlider(
                 activeTrackColor = accent,
                 inactiveTrackColor = accent.copy(alpha = 0.18f),
                 activeTickColor = Color.Transparent,
-                inactiveTickColor = accent.copy(alpha = 0.35f),
+                inactiveTickColor = Color.Transparent,
             ),
         )
     }

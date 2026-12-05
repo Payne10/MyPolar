@@ -12,6 +12,7 @@ import io.github.payne10.mypolar.MainActivity
 import io.github.payne10.mypolar.R
 import io.github.payne10.mypolar.data.MoodDatabase
 import io.github.payne10.mypolar.data.MoodEntry
+import io.github.payne10.mypolar.theme.MoodPalette
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.CoroutineScope
@@ -56,8 +57,8 @@ class CheckInWidgetProvider : AppWidgetProvider() {
         views.setTextViewText(R.id.widget_date, today.format(DATE_FMT))
         if (entry == null) {
             views.setTextViewText(R.id.widget_mood_label, "Not checked in")
-            views.setTextColor(R.id.widget_mood_label, Color.parseColor("#E6E1E5"))
-            views.setTextColor(R.id.widget_mood_dot, Color.parseColor("#938F99"))
+            views.setTextColor(R.id.widget_mood_label, Color.parseColor("#E1E4E1"))
+            views.setTextColor(R.id.widget_mood_dot, Color.parseColor("#8B948F"))
             views.setTextViewText(R.id.widget_streak, if (streak > 0) "$streak-day streak" else "Start today")
         } else {
             val argb = moodArgb(entry.mood)
@@ -105,14 +106,9 @@ class CheckInWidgetProvider : AppWidgetProvider() {
 
         private val DATE_FMT = DateTimeFormatter.ofPattern("EEE, d MMM")
 
-        /** Mirrors MoodPalette accents for RemoteViews (which can't use Compose colors). */
-        fun moodArgb(mood: Int): Int = when {
-            mood <= -2 -> 0xFF5C6BC0.toInt()
-            mood == -1 -> 0xFF7E8CD8.toInt()
-            mood == 0 -> 0xFF2A9D8F.toInt()
-            mood == 1 -> 0xFFF4A261.toInt()
-            else -> 0xFFE9C46A.toInt()
-        }
+        /** Mirrors MoodPalette accents for RemoteViews (which can't use Compose colors).
+         *  The widget background is always dark, so it uses the dark variants. */
+        fun moodArgb(mood: Int): Int = MoodPalette.argb(mood, isDark = true)
 
         private fun buttonResId(mood: Int): Int = when (mood) {
             -3 -> R.id.btn_mood_minus_3

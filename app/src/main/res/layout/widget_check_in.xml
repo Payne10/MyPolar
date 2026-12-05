@@ -11,7 +11,7 @@
         android:id="@+id/widget_date"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:textColor="#938F99"
+        android:textColor="#8B948F"
         android:textSize="11sp"
         android:textAllCaps="true"
         android:letterSpacing="0.08" />
@@ -28,7 +28,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="●"
-            android:textColor="#938F99"
+            android:textColor="#8B948F"
             android:textSize="14sp" />
 
         <TextView
@@ -38,7 +38,7 @@
             android:layout_weight="1"
             android:layout_marginStart="6dp"
             android:text="Not checked in"
-            android:textColor="#E6E1E5"
+            android:textColor="#E1E4E1"
             android:textSize="16sp"
             android:textStyle="bold"
             android:maxLines="1"
@@ -48,7 +48,7 @@
             android:id="@+id/widget_streak"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:textColor="#938F99"
+            android:textColor="#8B948F"
             android:textSize="11sp"
             android:maxLines="1" />
     </LinearLayout>
@@ -70,7 +70,7 @@
             android:insetRight="0dp"
             android:background="@android:color/transparent"
             android:text="-3"
-            android:textColor="#CAC4D0"
+            android:textColor="#BFC9C4"
             android:textSize="12sp" />
 
         <Button
@@ -83,7 +83,7 @@
             android:insetRight="0dp"
             android:background="@android:color/transparent"
             android:text="-2"
-            android:textColor="#CAC4D0"
+            android:textColor="#BFC9C4"
             android:textSize="12sp" />
 
         <Button
@@ -96,7 +96,7 @@
             android:insetRight="0dp"
             android:background="@android:color/transparent"
             android:text="-1"
-            android:textColor="#CAC4D0"
+            android:textColor="#BFC9C4"
             android:textSize="12sp" />
 
         <Button
@@ -109,7 +109,7 @@
             android:insetRight="0dp"
             android:background="@android:color/transparent"
             android:text="0"
-            android:textColor="#CAC4D0"
+            android:textColor="#BFC9C4"
             android:textSize="12sp" />
 
         <Button
@@ -122,7 +122,7 @@
             android:insetRight="0dp"
             android:background="@android:color/transparent"
             android:text="+1"
-            android:textColor="#CAC4D0"
+            android:textColor="#BFC9C4"
             android:textSize="12sp" />
 
         <Button
@@ -135,7 +135,7 @@
             android:insetRight="0dp"
             android:background="@android:color/transparent"
             android:text="+2"
-            android:textColor="#CAC4D0"
+            android:textColor="#BFC9C4"
             android:textSize="12sp" />
 
         <Button
@@ -148,7 +148,7 @@
             android:insetRight="0dp"
             android:background="@android:color/transparent"
             android:text="+3"
-            android:textColor="#CAC4D0"
+            android:textColor="#BFC9C4"
             android:textSize="12sp" />
     </LinearLayout>
 </LinearLayout>

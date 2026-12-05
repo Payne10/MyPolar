@@ -144,7 +144,7 @@ fun ManageScreen(
                 TextButton(onClick = { medDialog = NEW_MEDICATION }) {
                     Icon(Icons.Filled.Add, contentDescription = null)
                     Spacer(Modifier.width(4.dp))
-                    Text("Add medication")
+                    Text("Add")
                 }
             },
         ) {

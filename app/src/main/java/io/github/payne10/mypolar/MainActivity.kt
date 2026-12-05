@@ -1,6 +1,8 @@
 package io.github.payne10.mypolar
 
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -21,6 +23,7 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -28,8 +31,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import io.github.payne10.mypolar.ui.insights.InsightsScreen
 import io.github.payne10.mypolar.ui.manage.ManageScreen
 import io.github.payne10.mypolar.ui.onboarding.OnboardingScreen
@@ -43,10 +48,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        WindowCompat.getInsetsController(window, window.decorView).apply {
-            isAppearanceLightStatusBars = false
-            isAppearanceLightNavigationBars = false
-        }
         // Keep the Health Connect pull alive even if the user never opens Manage.
         HealthSyncWorker.ensureDailySchedule(this)
         setContent {
@@ -78,6 +79,7 @@ private fun MyPolarRoot(
     showSteps: Boolean,
     onShowStepsChange: (Boolean) -> Unit,
 ) {
+    SystemBarStyle()
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("mypolar_prefs", Context.MODE_PRIVATE) }
     var onboarded by remember { mutableStateOf(prefs.getBoolean("onboarding_done", false)) }
@@ -89,6 +91,23 @@ private fun MyPolarRoot(
         })
     } else {
         MyPolarApp(dynamicColor, onDynamicColorChange, showSteps, onShowStepsChange)
+    }
+}
+
+/** Keeps status/nav bar icons legible in both light and dark mode. */
+@Composable
+private fun SystemBarStyle() {
+    val isDark = isSystemInDarkTheme()
+    val view = LocalView.current
+    SideEffect {
+        val activity = generateSequence(view.context) { (it as? ContextWrapper)?.baseContext }
+            .firstOrNull { it is Activity } as? Activity
+        activity?.window?.let { window ->
+            WindowCompat.getInsetsController(window, view).apply {
+                isAppearanceLightStatusBars = !isDark
+                isAppearanceLightNavigationBars = !isDark
+            }
+        }
     }
 }
 
